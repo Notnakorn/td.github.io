@@ -1,12 +1,8 @@
 // ───────────────────────── renderer: field-projected skinning on the GPU ─────────────────────────
-const VS_BODY = `#version 300 es
-precision highp float; precision highp int; precision highp sampler2D;
+const DEFORM = `
 layout(location=0) in vec3 aRest; layout(location=1) in uvec4 aBone; layout(location=2) in vec4 aWgt;
-layout(location=3) in uvec4 aPrA; layout(location=4) in uvec4 aPrB; layout(location=5) in vec4 aBody;
-layout(location=6) in vec4 aFlow; layout(location=7) in vec4 aMisc; layout(location=8) in vec3 aNrm;
-uniform sampler2D uBones, uPrims; uniform mat4 uVP;
-uniform float uK0, uProject, uShell, uFurLen, uAoR, uMaxStep, uFurSag, uBake; uniform vec2 uBakeRes;
-out vec4 vWA, vNF, vBody, vMisc, vWg, vFlow; out vec3 vR, vFR, vG0, vG1, vG2, vG3;
+layout(location=3) in uvec4 aPrA; layout(location=4) in uvec4 aPrB; layout(location=6) in vec4 aFlow; layout(location=8) in vec3 aNrm;
+uniform sampler2D uBones, uPrims; uniform float uK0, uProject, uAoR, uMaxStep;
 #ifndef PLAIN
 vec4 P0[8], P1[8], P2[8], P3[8], P4[8]; int np;
 void prim(int i, vec3 p, out float d, out float k, out vec3 g) {
@@ -52,7 +48,8 @@ void field(vec3 p, out float D, out vec3 G) {
   D = -log(sum) * (ks / sum); G = dot(gs, gs) > 1e-24 ? normalize(gs) : bg;
 }
 #endif
-void main() {
+// Skin one vertex: linear blend, then pull it back onto the posed flesh field. Also returns one rigid texture frame per bone slot.
+void deform(out vec4 PA, out vec4 NF, out vec3 g0, out vec3 g1, out vec3 g2, out vec3 g3, out vec3 fl) {
 #ifndef PLAIN
   np = 0;
   for (int i = 0; i < 8; i++) {
@@ -69,7 +66,7 @@ void main() {
   }
   vec4 rp = vec4(aRest, 1.);
   vec3 p = vec3(dot(r0, rp), dot(r1, rp), dot(r2, rp));                       // plain linear-blend skinning
-  vec3 fl = vec3(dot(r0.xyz, aFlow.xyz), dot(r1.xyz, aFlow.xyz), dot(r2.xyz, aFlow.xyz));
+  fl = vec3(dot(r0.xyz, aFlow.xyz), dot(r1.xyz, aFlow.xyz), dot(r2.xyz, aFlow.xyz));
   vec3 nL = normalize(vec3(dot(r0.xyz, aNrm), dot(r1.xyz, aNrm), dot(r2.xyz, aNrm)));
   float flex = 1. - determinant(mat3(r0.xyz, r1.xyz, r2.xyz));                // blended rotations lose volume where joints bend
   float D; vec3 G = nL; float ao = 1.;
@@ -79,32 +76,79 @@ void main() {
     for (int it = 0; it < 2; it++) { field(p, D, G); p -= clamp(D, -uMaxStep, uMaxStep) * G; }
 #else
     for (int it = 0; it < 3; it++) { field(p, D, G); p -= clamp(D, -uMaxStep, uMaxStep) * G; }   // …so pull the vertex back onto the posed flesh
-    if (uShell <= 0.) { field(p, D, G); float Da; vec3 Ga; field(p + G * uAoR, Da, Ga); ao = clamp(Da / uAoR, 0., 1.); }
+    field(p, D, G); { float Da; vec3 Ga; field(p + G * uAoR, Da, Ga); ao = clamp(Da / uAoR, 0., 1.); }
 #endif
   }
 #endif
   // one rigid texture frame per bone slot: the fine grain of the skin never stretches, it cross-fades
   vec3 q0 = p - vec3(B0[0].w, B1[0].w, B2[0].w), q1 = p - vec3(B0[1].w, B1[1].w, B2[1].w), q2 = p - vec3(B0[2].w, B1[2].w, B2[2].w), q3 = p - vec3(B0[3].w, B1[3].w, B2[3].w);
-  vG0 = B0[0].xyz * q0.x + B1[0].xyz * q0.y + B2[0].xyz * q0.z; vG1 = B0[1].xyz * q1.x + B1[1].xyz * q1.y + B2[1].xyz * q1.z;
-  vG2 = B0[2].xyz * q2.x + B1[2].xyz * q2.y + B2[2].xyz * q2.z; vG3 = B0[3].xyz * q3.x + B1[3].xyz * q3.y + B2[3].xyz * q3.z;
-  if (uShell > 0.) { vec3 dir = normalize(G + fl * .55 + vec3(0., -uFurSag * uShell, 0.)); p += dir * (uFurLen * min(aFlow.w, 3.2) * uShell); }
-  vWA = vec4(p, ao); vNF = vec4(G, flex); vR = aRest; vFR = aFlow.xyz; vFlow = vec4(fl, aFlow.w); vBody = aBody; vMisc = aMisc; vWg = aWgt;
+  g0 = B0[0].xyz * q0.x + B1[0].xyz * q0.y + B2[0].xyz * q0.z; g1 = B0[1].xyz * q1.x + B1[1].xyz * q1.y + B2[1].xyz * q1.z;
+  g2 = B0[2].xyz * q2.x + B1[2].xyz * q2.y + B2[2].xyz * q2.z; g3 = B0[3].xyz * q3.x + B1[3].xyz * q3.y + B2[3].xyz * q3.z;
+  PA = vec4(p, ao); NF = vec4(G, flex);
+}`;
+// The heavy work runs once per frame into a buffer; every pass (shadow, colour, each fur shell) then reads it back cheaply.
+const VS_DEFORM = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+${DEFORM}
+out vec4 tPA, tNF; out vec3 tG0, tG1, tG2, tG3, tFl;
+void main() { deform(tPA, tNF, tG0, tG1, tG2, tG3, tFl); gl_Position = vec4(0., 0., 0., 1.); }`;
+const VS_BODY = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+#ifdef DIRECT
+${DEFORM}
+#else
+layout(location=0) in vec3 aRest; layout(location=2) in vec4 aWgt; layout(location=6) in vec4 aFlow;
+layout(location=9) in vec4 dPA; layout(location=10) in vec4 dNF; layout(location=11) in vec3 dG0; layout(location=12) in vec3 dG1; layout(location=13) in vec3 dG2; layout(location=14) in vec3 dG3; layout(location=15) in vec3 dFl;
+#endif
+layout(location=5) in vec4 aBody; layout(location=7) in vec4 aMisc;
+uniform mat4 uVP; uniform float uShell, uFurLen, uFurSag, uBake; uniform vec2 uBakeRes;
+out vec4 vWA, vNF, vBody, vMisc, vWg, vFlow; out vec3 vR, vFR, vG0, vG1, vG2, vG3;
+void main() {
+  vec4 PA, NF; vec3 fl;
+#ifdef DIRECT
+  deform(PA, NF, vG0, vG1, vG2, vG3, fl);
+#else
+  PA = dPA; NF = dNF; vG0 = dG0; vG1 = dG1; vG2 = dG2; vG3 = dG3; fl = dFl;
+#endif
+  vec3 p = PA.xyz;
+  if (uShell > 0.) { vec3 dir = normalize(NF.xyz + fl * .55 + vec3(0., -uFurSag * uShell, 0.)); p += dir * (uFurLen * min(aFlow.w, 3.2) * uShell); }
+  vWA = vec4(p, PA.w); vNF = NF; vR = aRest; vFR = aFlow.xyz; vFlow = vec4(fl, aFlow.w); vBody = aBody; vMisc = aMisc; vWg = aWgt;
   gl_Position = uVP * vec4(p, 1.);
   if (uBake > .5) { int id = gl_VertexID, bw = int(uBakeRes.x); gl_Position = vec4((float(id % bw) + .5) / uBakeRes.x * 2. - 1., (float(id / bw) + .5) / uBakeRes.y * 2. - 1., 0., 1.); gl_PointSize = 1.; }
 }`;
 const FS_DEPTH = `#version 300 es
 precision mediump float; out vec4 o; void main() { o = vec4(1.); }`;
-const NOISE = `
+const HASH = `
 uvec3 pcg(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
 vec3 h3(ivec3 p) { return vec3(pcg(uvec3(p + 32768))) * (1. / 4294967296.); }
-float vnoise(vec3 p) { vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); ivec3 I = ivec3(i);
-  float a = h3(I).x, b = h3(I + ivec3(1, 0, 0)).x, c = h3(I + ivec3(0, 1, 0)).x, d = h3(I + ivec3(1, 1, 0)).x, e = h3(I + ivec3(0, 0, 1)).x, g = h3(I + ivec3(1, 0, 1)).x, h = h3(I + ivec3(0, 1, 1)).x, k = h3(I + ivec3(1, 1, 1)).x;
-  return mix(mix(mix(a, b, f.x), mix(c, d, f.x), f.y), mix(mix(e, g, f.x), mix(h, k, f.x), f.y), f.z); }
-float fbm(vec3 p) { return .5 * vnoise(p) + .25 * vnoise(p * 2.03 + 7.1) + .125 * vnoise(p * 4.1 + 3.3) + .0625 * vnoise(p * 8.2 + 1.7); }
-vec2 voro(vec3 p, out vec3 id) { ivec3 I = ivec3(floor(p)); vec3 f = p - floor(p); float d1 = 9., d2 = 9.; id = vec3(0.);
-  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec3 o = ivec3(x, y, z); vec3 r = h3(I + o), d = vec3(o) + r - f; float dd = dot(d, d); if (dd < d1) { d2 = d1; d1 = dd; id = r; } else if (dd < d2) d2 = dd; }
-  return vec2(sqrt(d1), sqrt(d2)); }
 `;
+// Every pixel used to hash its own noise (hundreds of integer hashes). Now the noise is baked once, at start-up,
+// into two small tiling volumes and each lookup is a single filtered fetch. The rotation hides the tiling.
+const NOISE = `${HASH}
+uniform highp sampler3D uN3, uV3;
+const mat3 NR = mat3(.36, .48, -.8, -.8, .6, 0., .48, .64, .6);
+float vnoise(vec3 p) { return textureLod(uN3, NR * p * .0625, 0.).r; }
+float fbm(vec3 p) { vec3 r = NR * p; return (textureLod(uN3, r * .0625, 0.).g * .75 + textureLod(uN3, r * .25 + .37, 0.).g * .25) * .9375; }
+// cell noise: a full search visits 27 neighbour cells. Here a small volume remembers, for every eighth of a cell, which four
+// neighbours can matter; only those four are hashed, and the distances come out exact, so borders stay crisp at any zoom.
+vec2 voro(vec3 p, out vec3 id) { vec3 r = NR * p; ivec3 T = ivec3(floor(r * 8.)), I = T >> 3; vec3 f = r - vec3(I);
+  ivec4 k = ivec4(texelFetch(uV3, T & 63, 0) * 255. + .5); float d1 = 9., d2 = 9.; id = vec3(0.);
+  for (int i = 0; i < 4; i++) { int j = k[i]; ivec3 q = ivec3(j % 3, (j / 3) % 3, j / 9) - 1; vec3 h = h3((I + q) & 7), d = vec3(q) + h - f; float dd = dot(d, d); if (dd < d1) { d2 = d1; d1 = dd; id = h; } else if (dd < d2) d2 = dd; }
+  return sqrt(vec2(d1, d2)); }
+`;
+const FS_GEN = `#version 300 es
+precision highp float; precision highp int; out vec4 o; uniform float uZ, uN; uniform int uKind;
+${HASH}
+float lat(ivec3 c) { return h3(c & 15).x; }
+float vnP(vec3 p) { vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); ivec3 I = ivec3(i);
+  return mix(mix(mix(lat(I), lat(I + ivec3(1, 0, 0)), f.x), mix(lat(I + ivec3(0, 1, 0)), lat(I + ivec3(1, 1, 0)), f.x), f.y), mix(mix(lat(I + ivec3(0, 0, 1)), lat(I + ivec3(1, 0, 1)), f.x), mix(lat(I + ivec3(0, 1, 1)), lat(I + ivec3(1, 1, 1)), f.x), f.y), f.z); }
+void main() {
+  if (uKind == 0) { vec3 p = vec3(gl_FragCoord.xy, uZ + .5) / uN * 16.; o = vec4(vnP(p), .667 * vnP(p + vec3(5.2, 1.3, 8.1)) + .333 * vnP(p * 2. + vec3(3.7, 9.2, 2.4)), vnP(p + vec3(11.5, 4.1, 6.7)), 1.); }
+  else { vec3 p = vec3(gl_FragCoord.xy, uZ + .5) / uN * 8.; ivec3 I = ivec3(floor(p)); vec3 f = p - floor(p); vec4 dm = vec4(1e9), km = vec4(13.);
+    for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec3 q = ivec3(x, y, z); vec3 d = vec3(q) + h3((I + q) & 7) - f; float dd = dot(d, d), kk = float((x + 1) + 3 * (y + 1) + 9 * (z + 1));
+      for (int i = 0; i < 4; i++) if (dd < dm[i]) { float t = dm[i]; dm[i] = dd; dd = t; t = km[i]; km[i] = kk; kk = t; } }
+    o = km / 255.; }
+}`;
 const FS_BODY = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DShadow;
 in vec4 vWA, vNF, vBody, vMisc, vWg, vFlow; in vec3 vR, vFR, vG0, vG1, vG2, vG3;
@@ -147,7 +191,11 @@ vec2 micro(vec3 c, int surf) {
   float h5 = vnoise(c * 22.) * .2 + vnoise(c * 60.) * .08; return vec2(.7 + h5, .95 + .08 * h5); }
 float strand(vec3 c, float den) { vec3 q = c * den; ivec3 I = ivec3(floor(q)); vec3 r = h3(I); float d = length(fract(q) - .5 - (r - .5) * .5); return (1. - smoothstep(0., .5, d)) * (.45 + .55 * r.z); }
 float shadowAt(vec3 w, vec3 n) { vec4 s = uLVP * vec4(w + n * .012 * uGirth, 1.); vec3 c = s.xyz * .5 + .5; if (c.x < 0. || c.x > 1. || c.y < 0. || c.y > 1. || c.z > 1.) return 1.; float t = 1. / 1024., a = 0.; c.z -= .0015;
+#ifdef FUR
+  return mix(1., texture(uShadow, c), uShadowOn); }
+#else
   a += texture(uShadow, c + vec3(-t, -t, 0.)); a += texture(uShadow, c + vec3(t, -t, 0.)); a += texture(uShadow, c + vec3(-t, t, 0.)); a += texture(uShadow, c + vec3(t, t, 0.)); return mix(1., a * .25, uShadowOn); }
+#endif
 vec3 heat(float x) { x = clamp(x, 0., 1.); return clamp(vec3(1.5 * x - .2, 1.4 - abs(x - .5) * 2.8, 1.2 - 1.6 * x), 0., 1.); }
 vec3 tone(vec3 x) { x *= 1.05; return pow(clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(1. / 2.2)); }
 void main() {
@@ -170,12 +218,14 @@ void main() {
   }
   vec3 q = vR / uGirth; float ax = s * uBodyN + t * uLimbN;
   // ── debug views
+#ifndef FUR
   if (uDebug == 2) { float ar = length(cross(dFdx(vR), dFdy(vR))), aw = length(cross(dFdx(W), dFdy(W))); float e = log2(max(aw, 1e-12) / max(ar, 1e-12)); o = vec4(tone(heat(.5 + e * .9) * (.35 + .65 * max(dot(N, uSun), 0.) + .25)), 1.); return; }
   if (uDebug == 3) { vec3 c = vec3(.92, .3, .22) * vWg.x + vec3(.2, .62, .9) * vWg.y + vec3(.95, .78, .2) * vWg.z + vec3(.35, .8, .45) * vWg.w; o = vec4(tone(c * (.4 + .7 * max(dot(N, uSun), 0.))), 1.); return; }
   if (uDebug == 4) { vec3 c = .5 + .5 * cos(6.2832 * (ax * .25 + vec3(0., .33, .67))); c = mix(c, vec3(1.), .35 * step(.5, fract(ax * 2.))); c *= .55 + .45 * smoothstep(-.6, .6, dv); o = vec4(tone(c * (.4 + .7 * max(dot(N, uSun), 0.))), 1.); return; }
   if (uDebug == 5) { // grain test card: squares stay square when the frames are rigid
     float ck = 0.; for (int i = 0; i < 4; i++) { vec3 c = floor(Gs[i] / uGirth * 5.); ck += wg[i] * mod(c.x + c.y + c.z, 2.); }
     o = vec4(tone(mix(vec3(.12, .13, .15), vec3(.93, .9, .84), ck) * (.35 + .75 * max(dot(N, uSun), 0.))), 1.); return; }
+#endif
   // ── colour: large pattern lives in body coordinates and stretches with the skin, as on a real animal
   float m2, m = pattern(q, ax, dv, m2);
   float limb = smoothstep(.03, .14, t);
@@ -196,22 +246,30 @@ void main() {
   float pts = max(limb * smoothstep(.42, .7, t) * step(3.5, reg) * step(reg, 5.5), smoothstep(1.5, 2.4, furL));
   col = mix(col, uC2.rgb, uPoints * pts);
   // ── grain: evaluated per rigid frame and cross-faded, so it cannot stretch
+#ifdef FUR
+  vec2 mc = vec2(.5, 1.);   // a strand is its own grain
+#else
   vec2 mc = vec2(0.); for (int i = 0; i < 4; i++) if (wg[i] > 0.) mc += wg[i] * micro(Gs[i] / uGirth, surf);
+#endif
   float hgt = mc.x; col *= mc.y;
   float rough = surf == 4 ? .16 : surf == 5 ? .12 : surf == 2 ? .34 : surf == 6 ? .85 : surf == 3 ? .5 : surf == 0 ? .62 : .6;
   rough = mix(rough, rough * .45, uGloss * .6); float spec0 = .04 + .05 * uGloss, wrap = surf == 4 || surf == 6 ? 0. : .28, emis = 0.;
   if (surf == 4 && uSeg > 0. && reg < 3.5) { float g = abs(fract(s * uSeg) - .5) * 2.; float gr = smoothstep(.0, .1, g); col *= .55 + .45 * gr; hgt *= gr; }
-#ifndef LITE
+#if !defined(LITE) && !defined(FUR)
   if (surf == 6 && uCracks > 0.) { vec3 id; vec2 f = voro(q * 1.1, id); emis += (1. - smoothstep(0., .028, f.y - f.x)) * uCracks * (.4 + .6 * vnoise(q * 1.7 + uTime * .2)); }
 #endif
   // keratin, membranes, feather sheets
+  float eye = 0.;
+#ifdef FUR
+  float ker = 0., mem = vMisc.y;
+#else
   float ker = vMisc.x; vec3 kc = uCk.rgb * (.75 + .35 * vnoise(q * vec3(4., 30., 4.)));
   col = mix(col, kc, ker); rough = mix(rough, .28, ker); wrap = mix(wrap, 0., ker);
   float mem = vMisc.y, fea = vMisc.z;
   if (fea > .2) { float fz = vR.z / uGirth * 5.5 + .2 * vnoise(q * 2.), ln = abs(fract(fz) - .5) * 2.; float gap = smoothstep(0., .14, ln); col = mix(col, col * (.62 + .38 * gap) * (.93 + .1 * fract(floor(fz) * .37)) * (.9 + .16 * vnoise(vec3(q.x * 30., q.y, floor(fz)))), fea); hgt = mix(hgt, gap, fea * .7); }
   else col = mix(col, col * vec3(.82, .7, .66) + uC2.rgb * .08, mem * (1. - fea));
   // ── decals in rest space: eyes, nostrils, mouth line (crisp at any mesh density)
-  float eye = 0.;
+  if (uShell <= 0.) {
   for (int i = 0; i < 8; i++) { if (i >= uNEye) break; vec3 d = vR - uEyeC[i].xyz; float l = length(d), r = uEyeC[i].w; if (l < r * 1.18) {
     vec3 n = d / max(l, 1e-6); float ca = dot(n, normalize(uEyeD[i].xyz)); float lid = smoothstep(r * 1.18, r * 1.0, l);
     float pup = uEyeD[i].w > .5 ? smoothstep(.2, .1, abs(dot(n, vec3(0., 1., 0.)))) * smoothstep(.2, .5, ca) : smoothstep(.86, .9, ca);
@@ -220,12 +278,14 @@ void main() {
   for (int i = 0; i < 8; i++) { if (i >= uNSpot) break; float l = length(vR - uSpot[i].xyz); col *= 1. - .85 * (1. - smoothstep(uSpot[i].w * .7, uSpot[i].w * 1.1, l)); }
   if (reg > 1.4 && reg < 2.6) for (int i = 0; i < 4; i++) { if (i >= uNMou) break; float a = dot(uMouA[i].xyz, vR), dd = abs(dot(uMouN[i].xyz, vR - uMouP[i].xyz)), w = uMouA[i].w;
     col *= 1. - .8 * (1. - smoothstep(w * .5, w, dd)) * smoothstep(uMouP[i].w - w, uMouP[i].w + w, a) * (1. - smoothstep(uMouN[i].w - w, uMouN[i].w, a)); }
+  }
   rough = mix(rough, .06, eye); spec0 = mix(spec0, .08, eye); wrap *= 1. - eye;
   if (uDebug == 9) { o = vec4(pow(clamp(col, 0., 1.), vec3(1. / 2.2)), 1.); return; }
   if (uDebug == 1) { col = vec3(.74, .7, .66); rough = .6; hgt = .5; emis = 0.; wrap = .2; }
   // ── bump from the grain height
   if (uShell <= 0. && eye < .5) { vec3 dpx = dFdx(W), dpy = dFdy(W); float hx = dFdx(hgt), hy = dFdy(hgt); vec3 r1 = cross(dpy, N), r2 = cross(N, dpx); float det = dot(dpx, r1);
     float fade = 1. - smoothstep(.25, .7, fwidth(hgt) * 1.2); vec3 gr = sign(det) * (hx * r1 + hy * r2); N = normalize(abs(det) * N - gr * uBump * .014 * uGirth * fade * (1. - ker * .6)); }
+#endif
   // ── light
   float ndl = dot(N, uSun), ndv = max(dot(N, V), 1e-3), sh = shadowAt(W, normalize(vNF.xyz)), ao = uShell > 0. ? .8 + .2 * uShell : mix(.35, 1., vWA.w);
   vec3 H = normalize(uSun + V); float ndh = max(dot(N, H), 0.), a2 = rough * rough * rough * rough, den = ndh * ndh * (a2 - 1.) + 1.;
@@ -235,7 +295,9 @@ void main() {
   lit += uSunC * min(sp, 6.) * max(ndl, 0.) * sh;
   if (surf == 0 && ker < .5) { vec3 T = normalize(vFlow.xyz + N * .25); float th = dot(T, H); lit += uSunC * col * pow(max(0., 1. - th * th), 18.) * .35 * sh * (.4 + .6 * uGloss); }
   float fres = pow(1. - ndv, 4.); lit += uSkyC * fres * (.12 + .5 * uGloss) * ao;
-  if (uIrid > 0.) lit += (.5 + .5 * cos(6.2832 * (ndv * 1.6 + vec3(0., .33, .67) + vnoise(q * 2.) * .5))) * uIrid * .32 * (fres * .8 + .2) * (ao * .7 + .3);
+#ifndef FUR
+  if (uIrid > 0. && uShell <= 0.) lit += (.5 + .5 * cos(6.2832 * (ndv * 1.6 + vec3(0., .33, .67) + vnoise(q * 2.) * .5))) * uIrid * .32 * (fres * .8 + .2) * (ao * .7 + .3);
+#endif
   lit += uSunC * col * vec3(1., .55, .4) * max(0., -ndl) * mem * .7;
   if (uWater == 1) { float ca = vnoise(vec3(W.xz * 2.2 / uGirth * .25 + uTime * .35, uTime * .5)) ; lit += col * uSunC * smoothstep(.55, .85, ca) * max(N.y, 0.) * .55; }
   // glow: pattern-bound light, optionally pulsing down the body in step with the stride
@@ -251,7 +313,7 @@ const FS_GROUND = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DShadow;
 in vec3 vW; out vec4 o;
 uniform vec3 uCam, uSun, uSunC, uSkyC, uFogC, uCen, uGnd; uniform vec2 uOff; uniform float uR, uGrid, uGirth, uShadowOn; uniform mat4 uLVP; uniform sampler2DShadow uShadow;
-uniform vec4 uFeet[48], uTrack; uniform int uNFeet; uniform vec3 uBlob;
+uniform vec4 uFeet[24], uTrack; uniform int uNFeet; uniform vec3 uBlob;
 ${NOISE}
 vec3 tone(vec3 x) { x *= 1.05; return pow(clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(1. / 2.2)); }
 void main() {
@@ -260,7 +322,7 @@ void main() {
   col *= 1. - .25 * smoothstep(.78, .9, vnoise(vec3(g * 26. / uGirth * .2, 7.)));
   vec2 gg = abs(fract(g / uGrid) - .5) * uGrid, fw = fwidth(g) * 1.2; float ln = max(1. - smoothstep(0., fw.x, .5 * uGrid - gg.x), 1. - smoothstep(0., fw.y, .5 * uGrid - gg.y));
   col = mix(col, col * 1.5 + .03, ln * .22);
-  float fp = 0.; for (int i = 0; i < 48; i++) { if (i >= uNFeet) break; vec4 f = uFeet[i]; float d = length(g - f.xy) / f.z; fp = max(fp, (1. - smoothstep(.55, 1., d)) * f.w); }
+  float fp = 0.; if (abs(vW.x - uBlob.x) < uBlob.y * 6. && abs(vW.z - uCen.z) < uBlob.y * 6.) for (int i = 0; i < 24; i++) { if (i >= uNFeet) break; vec4 f = uFeet[i]; float d = length(g - f.xy) / f.z; fp = max(fp, (1. - smoothstep(.55, 1., d)) * f.w); }
   col *= 1. - .55 * fp;
   if (uTrack.w > 0.) { float zt = uTrack.x * sin(uTrack.y * g.x + uTrack.z); float d = abs(g.y - zt) / uTrack.w; col *= 1. - .5 * (1. - smoothstep(.4, 1., d)) * step(vW.x, uBlob.z); }
   vec4 s = uLVP * vec4(vW, 1.); vec3 c = s.xyz * .5 + .5; float sh = 1.;
@@ -298,13 +360,39 @@ const lin = c => HEX(c).map(x => Math.pow(x, 2.2));
 const SURF_ID = { fur: 0, hide: 1, scales: 2, feathers: 3, chitin: 4, slick: 5, stone: 6 }, PAT_ID = { none: 0, stripes: 1, spots: 2, rosettes: 3, patches: 4, bands: 5, speckle: 6, marble: 7, dapple: 8, blotch: 9, diamonds: 10 };
 
 CH.createRenderer = function (canvas, opt) {
-  opt = opt || {}; const level = opt.level || 0, defs = (level >= 1 ? '#define LITE\n' : '') + (level >= 2 ? '#define PLAIN\n' : ''), V = src => src.replace('#version 300 es\n', '#version 300 es\n' + defs);
+  opt = opt || {}; const level = opt.level || 0, useTF = level < 2, defs = (level >= 1 ? '#define LITE\n' : '') + (level >= 2 ? '#define PLAIN\n#define DIRECT\n' : ''), V = src => src.replace('#version 300 es\n', '#version 300 es\n' + defs);
   const gl = canvas.getContext('webgl2', { antialias: opt.aa !== false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   if (!gl) return null;
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Shader: ' + gl.getShaderInfoLog(s)); return s; };
-  const prog = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(p)); const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } return { p, u }; };
-  const pBody = prog(V(VS_BODY), V(FS_BODY)), pDepth = prog(V(VS_BODY), FS_DEPTH), pGround = prog(VS_GROUND, FS_GROUND), pSky = prog(VS_SKY, FS_SKY), pLine = prog(VS_LINE, FS_LINE), pDust = prog(VS_DUST, FS_DUST);
+  const prog = (vs, fs, tfv) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); if (tfv) gl.transformFeedbackVaryings(p, tfv, gl.INTERLEAVED_ATTRIBS); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(p)); const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } return { p, u }; };
+  const pDeform = useTF ? prog(V(VS_DEFORM), '#version 300 es\nprecision mediump float; void main() {}', ['tPA', 'tNF', 'tG0', 'tG1', 'tG2', 'tG3', 'tFl']) : null, tf = useTF ? gl.createTransformFeedback() : null, pGen = prog(VS_SKY, FS_GEN);
+  let pFur = null; const furProg = () => pFur || (pFur = prog(V(VS_BODY), V(FS_BODY).replace('#version 300 es\n', '#version 300 es\n#define FUR\n')));
+  const pBody = prog(V(VS_BODY), V(FS_BODY)), pMain = pBody, pDepth = prog(V(VS_BODY), FS_DEPTH), pGround = prog(VS_GROUND, FS_GROUND), pSky = prog(VS_SKY, FS_SKY), pLine = prog(VS_LINE, FS_LINE), pDust = prog(VS_DUST, FS_DUST);
   const quad = gl.createVertexArray(); gl.bindVertexArray(quad); const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  // bake the two noise volumes: slices are drawn into a small target and copied into the 3D texture
+  const vol = (unit, N, near) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_3D, t); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, N, N, N); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, near ? gl.NEAREST : gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, near ? gl.NEAREST : gl.LINEAR); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.REPEAT); return t; };
+  const bake3D = (kind, N, unit) => {
+    vol(unit, N, kind > 0); const rt = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, rt); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, N, N);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rt, 0);
+    const ok = !opt.cpuNoise && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (ok) { gl.viewport(0, 0, N, N); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.useProgram(pGen.p); gl.uniform1f(pGen.u.uN, N); gl.uniform1i(pGen.u.uKind, kind); gl.bindVertexArray(quad);
+      for (let z = 0; z < N; z++) { gl.uniform1f(pGen.u.uZ, z); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.copyTexSubImage3D(gl.TEXTURE_3D, 0, 0, 0, z, 0, 0, N, N); } }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.bindTexture(gl.TEXTURE_2D, null); gl.deleteTexture(rt);
+    if (ok && gl.getError() === gl.NO_ERROR) return;
+    // fallback for drivers that refuse the copy: fill the same volume on the CPU, with the shader's own hash
+    const d = new Uint8Array(N * N * N * 4), u = Math.imul, pcg = (x, y, z) => { x = u(x, 1664525) + 1013904223 | 0; y = u(y, 1664525) + 1013904223 | 0; z = u(z, 1664525) + 1013904223 | 0; x = x + u(y, z) | 0; y = y + u(z, x) | 0; z = z + u(x, y) | 0; x ^= x >>> 16; y ^= y >>> 16; z ^= z >>> 16; x = x + u(y, z) | 0; y = y + u(z, x) | 0; z = z + u(x, y) | 0; return [(x >>> 0) / 4294967296, (y >>> 0) / 4294967296, (z >>> 0) / 4294967296]; };
+    const P = kind ? 8 : 16, T = new Float32Array(P * P * P * 3); for (let z = 0, o = 0; z < P; z++) for (let y = 0; y < P; y++) for (let x = 0; x < P; x++, o += 3) T.set(pcg(x + 32768, y + 32768, z + 32768), o);
+    const md = x => ((x % P) + P) % P, at = (x, y, z, c) => T[(md(x) + P * (md(y) + P * md(z))) * 3 + c], L = (a, b, t) => a + (b - a) * t, sm = t => t * t * (3 - 2 * t);
+    const vn = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), fx = sm(x - i), fy = sm(y - j), fz = sm(z - k); return L(L(L(at(i, j, k, 0), at(i + 1, j, k, 0), fx), L(at(i, j + 1, k, 0), at(i + 1, j + 1, k, 0), fx), fy), L(L(at(i, j, k + 1, 0), at(i + 1, j, k + 1, 0), fx), L(at(i, j + 1, k + 1, 0), at(i + 1, j + 1, k + 1, 0), fx), fy), fz); };
+    for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o += 4) { const px = (x + .5) / N * P, py = (y + .5) / N * P, pz = (z + .5) / N * P;
+      if (!kind) { d[o] = vn(px, py, pz) * 255; d[o + 1] = (.667 * vn(px + 5.2, py + 1.3, pz + 8.1) + .333 * vn(px * 2 + 3.7, py * 2 + 9.2, pz * 2 + 2.4)) * 255; d[o + 2] = vn(px + 11.5, py + 4.1, pz + 6.7) * 255; d[o + 3] = 255; }
+      else { const i = Math.floor(px), j = Math.floor(py), k = Math.floor(pz), dm = [1e9, 1e9, 1e9, 1e9], km = [13, 13, 13, 13];
+        for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const dx = i + a + at(i + a, j + b, k + c, 0) - px, dy = j + b + at(i + a, j + b, k + c, 1) - py, dz = k + c + at(i + a, j + b, k + c, 2) - pz; let dd = dx * dx + dy * dy + dz * dz, kk = (a + 1) + 3 * (b + 1) + 9 * (c + 1);
+          for (let n = 0; n < 4; n++) if (dd < dm[n]) { let t = dm[n]; dm[n] = dd; dd = t; t = km[n]; km[n] = kk; kk = t; } }
+        d.set(km, o); } }
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, N, N, N, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  };
+  bake3D(0, 64, 3); bake3D(1, 64, 4); gl.activeTexture(gl.TEXTURE0);
   const SM = opt.shadow || 1024, shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SM, SM, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
@@ -313,19 +401,22 @@ CH.createRenderer = function (canvas, opt) {
   const boneTex = ftex(), primTex = ftex();
   const lineVao = gl.createVertexArray(), lineBuf = gl.createBuffer(); gl.bindVertexArray(lineVao); gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
   const dustVao = gl.createVertexArray(), dustBuf = gl.createBuffer(), ND = 420; { const r = rng(11), d = new Float32Array(ND * 4); for (let i = 0; i < ND * 4; i++) d[i] = i % 4 === 3 ? r() : r() - .5; gl.bindVertexArray(dustVao); gl.bindBuffer(gl.ARRAY_BUFFER, dustBuf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); }
-  const R = { gl, cam: { yaw: .62, pitch: .16, dist: 4, tgt: [0, .6, 0], fov: 32 * DEG }, view: 'skin', project: 1, grain: 1, shadows: 1, shells: 12, scale: 1, dprMax: opt.dpr || 2, level, feet: [], off: [0, 0], cur: null, wire: 0 };
-  let cur = null;
+  const R = { gl, cam: { yaw: .62, pitch: .16, dist: 4, tgt: [0, .6, 0], fov: 32 * DEG }, view: 'skin', project: 1, grain: 1, shadows: 1, shells: 12, scale: 1, dprMax: opt.dpr || 2, level, useTF, feet: [], off: [0, 0], cur: null, wire: 0 };
+  let cur = null; const feetBuf = new Float32Array(96);
   R.setCreature = function (rig, geo) {
-    if (cur) { gl.deleteVertexArray(cur.vao); cur.bufs.forEach(b => gl.deleteBuffer(b)); }
-    const vao = gl.createVertexArray(), bufs = []; gl.bindVertexArray(vao);
-    const A = (loc, data, n, type, norm, int) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); if (int) gl.vertexAttribIPointer(loc, n, type, 0, 0); else gl.vertexAttribPointer(loc, n, type, !!norm, 0, 0); };
-    A(0, geo.rest, 3, gl.FLOAT); A(1, geo.bone, 4, gl.UNSIGNED_BYTE, 0, 1); A(2, geo.wgt, 4, gl.UNSIGNED_BYTE, 1); A(3, geo.prA, 4, gl.UNSIGNED_SHORT, 0, 1); A(4, geo.prB, 4, gl.UNSIGNED_SHORT, 0, 1);
-    A(5, geo.body, 4, gl.FLOAT); A(6, geo.flow, 4, gl.FLOAT); A(7, geo.misc, 4, gl.FLOAT); A(8, geo.nrm, 3, gl.FLOAT);
-    const ib = gl.createBuffer(); bufs.push(ib); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.idx, gl.STATIC_DRAW);
-    const wv = gl.createVertexArray(); gl.bindVertexArray(wv); bufs.slice(0, 9).forEach((b, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(i); const sz = [3, 4, 4, 4, 4, 4, 4, 4, 3][i]; if (i === 1) gl.vertexAttribIPointer(i, sz, gl.UNSIGNED_BYTE, 0, 0); else if (i === 3 || i === 4) gl.vertexAttribIPointer(i, sz, gl.UNSIGNED_SHORT, 0, 0); else if (i === 2) gl.vertexAttribPointer(i, sz, gl.UNSIGNED_BYTE, true, 0, 0); else gl.vertexAttribPointer(i, sz, gl.FLOAT, false, 0, 0); });
-    const lb = gl.createBuffer(); bufs.push(lb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.lines, gl.STATIC_DRAW);
+    if (cur) { [cur.vao, cur.wv, cur.dvao].forEach(v => v && gl.deleteVertexArray(v)); cur.bufs.forEach(b => gl.deleteBuffer(b)); }
+    gl.bindVertexArray(null); const bufs = [], V = geo.V, mk = (target, data, usage) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(target, b); gl.bufferData(target, data, usage || gl.STATIC_DRAW); return b; };
+    const AB = gl.ARRAY_BUFFER, B = [[mk(AB, geo.rest), 3, gl.FLOAT], [mk(AB, geo.bone), 4, gl.UNSIGNED_BYTE, 'i'], [mk(AB, geo.wgt), 4, gl.UNSIGNED_BYTE, 'n'], [mk(AB, geo.prA), 4, gl.UNSIGNED_SHORT, 'i'], [mk(AB, geo.prB), 4, gl.UNSIGNED_SHORT, 'i'], [mk(AB, geo.body), 4, gl.FLOAT], [mk(AB, geo.flow), 4, gl.FLOAT], [mk(AB, geo.misc), 4, gl.FLOAT], [mk(AB, geo.nrm), 3, gl.FLOAT]];
+    const tfBuf = useTF ? mk(AB, V * 92, gl.DYNAMIC_COPY) : null, ib = mk(gl.ELEMENT_ARRAY_BUFFER, geo.idx), lb = mk(gl.ELEMENT_ARRAY_BUFFER, geo.lines);
+    const layout = (locs, deformed, elem) => { const v = gl.createVertexArray(); gl.bindVertexArray(v);
+      for (const l of locs) { const [b, n, type, k] = B[l]; gl.bindBuffer(AB, b); gl.enableVertexAttribArray(l); if (k === 'i') gl.vertexAttribIPointer(l, n, type, 0, 0); else gl.vertexAttribPointer(l, n, type, k === 'n', 0, 0); }
+      if (deformed) { gl.bindBuffer(AB, tfBuf); for (const [l, n, o] of [[9, 4, 0], [10, 4, 16], [11, 3, 32], [12, 3, 44], [13, 3, 56], [14, 3, 68], [15, 3, 80]]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 92, o); } }
+      if (elem) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elem); gl.bindVertexArray(null); return v; };
+    const all = [0, 1, 2, 3, 4, 5, 6, 7, 8], lite = [0, 2, 5, 6, 7];
+    const dvao = useTF ? layout([0, 1, 2, 3, 4, 6, 8], false, null) : null, vao = layout(useTF ? lite : all, useTF, ib), wv = layout(useTF ? lite : all, useTF, lb);
+    gl.bindBuffer(AB, null);
     const nb = rig.bones.length, pr = Math.ceil(rig.nP / 64);
-    cur = R.cur = { rig, geo, vao, wv, bufs, nIdx: geo.idx.length, nLine: geo.lines.length, bo: new Float32Array(nb * 12), pp: new Float32Array(pr * 64 * PS), pr, lineData: new Float32Array(nb * 2 * 7 + 16 * 7) };
+    cur = R.cur = { rig, geo, vao, wv, dvao, tfBuf, bufs, nIdx: geo.idx.length, nLine: geo.lines.length, bo: new Float32Array(nb * 12), pp: new Float32Array(pr * 64 * PS), pr, lineData: new Float32Array(nb * 2 * 7 + 16 * 7) };
     gl.bindTexture(gl.TEXTURE_2D, boneTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, nb * 3, 1, 0, gl.RGBA, gl.FLOAT, null);
     gl.bindTexture(gl.TEXTURE_2D, primTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 320, pr, 0, gl.RGBA, gl.FLOAT, null);
     R.feet = []; R.off = [0, 0];
@@ -355,9 +446,15 @@ CH.createRenderer = function (canvas, opt) {
   const set = (P, s) => { const u = P.u; for (const k in s) { const l = u['u' + k]; if (l == null || INTS[k]) continue; const v = s[k]; if (typeof v === 'number') gl.uniform1f(l, v); else if (v.length === 3) gl.uniform3fv(l, v); else if (v.length === 4) gl.uniform4fv(l, v); else if (v.length === 16) gl.uniformMatrix4fv(l, false, v); } };
   const seti = (P, s) => { for (const k in s) { const l = P.u['u' + k]; if (l != null) gl.uniform1i(l, s[k]); } };
   R.resize = function () { const dpr = Math.min(window.devicePixelRatio || 1, R.dprMax) * R.scale, w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
-  const bindBody = (dbg, common, light, extra, water) => {
-    const sk = R.skin; gl.useProgram(pBody.p);
-    seti(pBody, { Bones: 0, Prims: 1, Shadow: 2, Surf: sk.Surf, Surf2: sk.Surf2, Pat: sk.Pat, Debug: dbg, NEye: sk.nEye, NSpot: sk.nSpot, NMou: sk.nMou, Grain: R.grain, Water: water });
+  const deformPass = common => {
+    gl.useProgram(pDeform.p); seti(pDeform, { Bones: 0, Prims: 1 }); set(pDeform, common);
+    gl.bindVertexArray(cur.dvao); gl.enable(gl.RASTERIZER_DISCARD); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tf); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, cur.tfBuf);
+    gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, cur.geo.V); gl.endTransformFeedback();
+    gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null); gl.disable(gl.RASTERIZER_DISCARD); gl.bindVertexArray(null);
+  };
+  const bindBody = (dbg, common, light, extra, water, P) => {
+    const sk = R.skin, pBody = P || pMain; gl.useProgram(pBody.p);
+    seti(pBody, { Bones: 0, Prims: 1, Shadow: 2, N3: 3, V3: 4, Surf: sk.Surf, Surf2: sk.Surf2, Pat: sk.Pat, Debug: dbg, NEye: sk.nEye, NSpot: sk.nSpot, NMou: sk.nMou, Grain: R.grain, Water: water });
     set(pBody, common); set(pBody, light); set(pBody, sk); set(pBody, extra);
     gl.uniform4fv(pBody.u.uEyeC, sk.eyeC); gl.uniform4fv(pBody.u.uEyeD, sk.eyeD); gl.uniform4fv(pBody.u.uSpot, sk.spot); gl.uniform4fv(pBody.u.uMouP, sk.mouP); gl.uniform4fv(pBody.u.uMouN, sk.mouN); gl.uniform4fv(pBody.u.uMouA, sk.mouA);
   };
@@ -368,7 +465,8 @@ CH.createRenderer = function (canvas, opt) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, boneTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, nb * 3, 1, gl.RGBA, gl.FLOAT, bo);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, primTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 320, cur.pr, gl.RGBA, gl.FLOAT, pp);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null);
-    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, Wd, Hh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (useTF) deformPass({ K0: rig.K0, Project: 0, AoR: 1, MaxStep: 0 });
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, Wd, Hh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     gl.viewport(0, 0, Wd, Hh); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     const id = new Float32Array(16); id[0] = id[5] = id[10] = id[15] = 1;
@@ -381,7 +479,6 @@ CH.createRenderer = function (canvas, opt) {
   R.frame = function (st) { // st: {phase, time, M}
     if (!cur) return; R.resize();
     const rig = cur.rig, E = ENV[R.env], W = canvas.width, H = canvas.height, c = R.cam, sk = R.skin, g = sk.Girth;
-    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
     CH.packPose(rig, cur.bo, cur.pp);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, boneTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, rig.bones.length * 3, 1, gl.RGBA, gl.FLOAT, cur.bo);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, primTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 320, cur.pr, gl.RGBA, gl.FLOAT, cur.pp);
@@ -391,6 +488,7 @@ CH.createRenderer = function (canvas, opt) {
     const sun = norm([.45, .82, .5]), sr = cur.rad * 1.35, sc = [c.tgt[0], Math.max(c.tgt[1], sr * .3), c.tgt[2]];
     const LVP = M4.mul(M4.ortho(-sr, sr, -sr, sr, .1, sr * 6), M4.look(madd(sc, sun, sr * 3), sc, [0, 1, 0]));
     const common = { K0: rig.K0, Project: R.project, AoR: g * .32, MaxStep: g * .7, FurLen: sk.furLen, FurSag: .5 };
+    if (useTF) deformPass(common);
     const drawBody = (P, vp, shell) => { set(P, { VP: vp, Shell: shell }); gl.drawElements(gl.TRIANGLES, cur.nIdx, gl.UNSIGNED_INT, 0); };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.depthMask(true);
     // shadow pass
@@ -401,9 +499,9 @@ CH.createRenderer = function (canvas, opt) {
     gl.depthMask(false); gl.useProgram(pSky.p); set(pSky, { Top: E.top, FogC: E.fog, Bot: E.bot, Time: st.time }); seti(pSky, { Water: water }); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
     // ground
     if (!water) {
-      gl.useProgram(pGround.p); const feet = new Float32Array(192), nf = Math.min(48, R.feet.length); for (let i = 0; i < nf; i++) feet.set(R.feet[R.feet.length - 1 - i], i * 4);
+      gl.useProgram(pGround.p); const feet = feetBuf.fill(0), nf = Math.min(24, R.feet.length); for (let i = 0; i < nf; i++) feet.set(R.feet[R.feet.length - 1 - i], i * 4);
       set(pGround, Object.assign({ VP, Cen: [c.tgt[0], 0, c.tgt[2]], R: Math.max(cur.rad * 9, c.dist * 2.2), Off: R.off, Grid: R.grid || 1, Girth: g, Gnd: E.gnd, Blob: [c.tgt[0], cur.rad, st.headX ?? 1e9] }, light));
-      gl.uniform2fv(pGround.u.uOff, R.off); gl.uniform4fv(pGround.u.uFeet, feet); gl.uniform1i(pGround.u.uNFeet, nf); gl.uniform4fv(pGround.u.uTrack, st.track || [0, 0, 0, 0]); seti(pGround, { Shadow: 2 });
+      gl.uniform2fv(pGround.u.uOff, R.off); gl.uniform4fv(pGround.u.uFeet, feet); gl.uniform1i(pGround.u.uNFeet, nf); gl.uniform4fv(pGround.u.uTrack, st.track || [0, 0, 0, 0]); seti(pGround, { Shadow: 2, N3: 3, V3: 4 });
       gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     // creature
@@ -412,7 +510,7 @@ CH.createRenderer = function (canvas, opt) {
     bindBody(dbg, common, light, { Phase: st.phase, Time: st.time, Alpha: ghost ? .32 : 1, Bake: 0 }, water);
     if (ghost) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
     drawBody(pBody, VP, 0);
-    if (dbg === 0 && sk.furLen > 0 && R.shells > 0) { gl.disable(gl.CULL_FACE); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (let i = 1; i <= R.shells; i++) drawBody(pBody, VP, i / R.shells); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
+    if (dbg === 0 && sk.furLen > 0 && R.shells > 0) { const F = furProg(); bindBody(0, common, light, { Phase: st.phase, Time: st.time, Alpha: 1, Bake: 0 }, water, F); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);   /* outward faces only: the far side is hidden behind the body anyway */ for (let i = 1; i <= R.shells; i++) drawBody(F, VP, i / R.shells); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.useProgram(pBody.p); }
     gl.disable(gl.BLEND);
     if (R.wire && !ghost) { gl.bindVertexArray(cur.wv); set(pBody, { Alpha: .5 }); seti(pBody, { Debug: 1 }); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_ALPHA); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); set(pBody, { VP, Shell: 0 }); gl.drawElements(gl.LINES, cur.nLine, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.BLEND); }
     // dust / plankton gives the eye something that moves at ground speed

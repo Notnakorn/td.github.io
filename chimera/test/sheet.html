@@ -5,7 +5,7 @@ const q=new URLSearchParams(location.search), names=(q.get('c')||'horse').split(
 const phs=(q.get('ph')||'.3').split(',').map(Number), views=(q.get('view')||'skin').split(','), yaws=(q.get('yaw')||'.62').split(',').map(Number), gaits=(q.get('g')||'').split(',');
 const G=document.getElementById('g'); G.style.gridTemplateColumns=`repeat(${cols},${cw}px)`;
 const glc=document.getElementById('gl'); glc.style.width=cw+'px'; glc.style.height=chh+'px';
-const R=CH.createRenderer(glc); const jobs=[];
+const R=CH.createRenderer(glc,{cpuNoise:!!new URLSearchParams(location.search).get('cpunoise')}); const jobs=[];
 for(const n of names) for(const ph of phs) for(const v of views) for(const y of yaws) for(const gt of gaits) jobs.push({n,ph,v,y,gt});
 let cache={};
 (async()=>{ for(const j of jobs){ try{

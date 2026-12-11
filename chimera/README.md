@@ -25,7 +25,7 @@ node test/prompts.js     # prompt reader → build → motion → lab for 41 pro
 node test/export.js      # writes .glb files into out/ and checks their structure
 ```
 
-`test/flow.js` and `test/sheet.js` drive the page in a headless browser and need Playwright (`npm i playwright`; set `CHROME` to use an installed Chrome).
+`test/flow.js`, `test/sheet.js` and `test/perf.js` drive the page in a headless browser and need Playwright (`npm i playwright`; set `CHROME` to use an installed Chrome).
 
 ## Quality modes
 
@@ -33,9 +33,19 @@ The page writes a boot counter before anything heavy runs and clears it once fra
 
 | Mode | Force with | What changes |
 | --- | --- | --- |
-| Full | `#full` | Everything on. Phones start without fur at 0.8× resolution and climb while frames stay fast. |
+| Full | `#full` | Everything on. Every device starts without fur and climbs while frames stay fast; phones also start at 0.8× resolution. |
 | Light | `#light` | No fur shells or shadows, smaller shaders, two projection steps, about 10k vertices. |
 | Safe | `#safe` | Light, plus plain skinning with no field code in the vertex shader. |
+
+## Where the frame time goes
+
+- The skin deformation (blend, then projection onto the posed field) runs once per frame into a transform-feedback buffer. The shadow, colour and fur passes all read that buffer instead of repeating the work. Safe mode keeps the old in-shader path.
+- Value noise is one filtered lookup in a 64³ tiling volume baked at start-up. Cell noise looks up which four neighbour cells can matter and hashes only those, instead of all 27.
+- Fur shells have their own short fragment program and draw outward faces only.
+- The quality ramp is clocked in time, not frames, so a slow machine is corrected within a second or two. A single long frame (a rebuild, a shader compile) is ignored.
+- While someone types on a machine that is already slow, drawing drops to a slow tick.
+
+`node test/perf.js [W H] [creature]` times frames with the app loop stopped (`FILE=…` points it at another build for comparison).
 
 ## Known limits
 

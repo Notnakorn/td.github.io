@@ -13,11 +13,11 @@ CH.startApp = function (saved) {
   }
   const level = CH._boot.level, canvas = $('#view'); let R = null;
   const relaunch = lv => { store.set('chimera.level', String(lv)); store.set('chimera.boot', '0'); location.reload(); };
-  try { R = CH.createRenderer(canvas, { level, aa: level === 0, shadow: small || level ? 512 : 1024, dpr: level ? 1.25 : small ? 1.75 : 2 }); }
+  try { R = CH.createRenderer(canvas, { level, aa: level === 0, shadow: small || level ? 512 : 1024, dpr: level ? 1.25 : 1.5, cpuNoise: /cpunoise/.test(location.hash) }); }
   catch (e) { console.error(e); if (level < 2) { relaunch(level + 1); return; } $('#busy').hidden = false; $('#busy b').textContent = 'The graphics driver on this device rejected the shaders, even in safe mode'; return; }
   if (!R) { $('#busy').hidden = false; $('#busy b').textContent = 'This browser has no WebGL 2, which the engine needs to run'; return; }
   const Q = level ? { nodes: 4.5e5, verts: 10000 } : small ? { nodes: 7e5, verts: 16000 } : { nodes: 1.4e6, verts: 32000 };
-  const shellsMax = level ? 0 : small ? 8 : 12; R.shells = small ? 0 : shellsMax; if (small && !level) R.scale = .8; if (level) { R.shadows = 0; $('#x-shadow').checked = false; }
+  const shellsMax = level ? 0 : small ? 6 : 10; R.shells = 0; if (small && !level) R.scale = .8; if (level) { R.shadows = 0; $('#x-shadow').checked = false; }
   if (level) { $('#mode').hidden = false; $('#mode span').textContent = (level === 2 ? 'Safe mode: plain skinning, no fur, shadows or fine grain' : 'Light mode: fur, shadows and some surface detail are off') + (CH._boot.forced ? '.' : ', because the last load did not finish.'); $('#mode button').onclick = () => relaunch(0); }
   const S = { spec: { base: 'tiger' }, g: null, rig: null, geo: null, M: null, lab: null, phase: 0, time: 0, playing: true, speed: 0, hold: { body: false, skin: false, motion: false }, bodyKey: '', note: null, splice: { a: 'tiger', b: 'eagle', picks: { head: 'B', neck: 'B', body: 'A', legs: 'A', tail: 'A', wings: 'B', skin: 'A' } }, seed: 1 };
   if (saved && saved.spec) S.spec = saved.spec; else { try { const s = JSON.parse(localStorage.getItem('chimera.spec') || 'null'); if (s && typeof s === 'object') S.spec = s; } catch (e) { } }
@@ -223,10 +223,15 @@ Description: ${JSON.stringify(text.slice(0, 600))}`;
   new ResizeObserver(() => { if (S.rig) { const z = S.zoom0 ? R.cam.dist / S.zoom0 : 1; R.fit(canvas.clientWidth / Math.max(1, canvas.clientHeight)); S.zoom0 = R.cam.dist; R.cam.dist *= z; } }).observe(canvas);
 
   // ── the loop
+  // While someone is typing on a slow machine, the picture drops to a slow tick so every keystroke lands at once.
+  let typing = 0, lastDraw = 0, hudText = '', rampAt = 0;
+  addEventListener('keydown', e => { const t = e.target; if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !/range|color|checkbox|radio|button/.test(t.type)))) typing = performance.now() + 450; }, true);
   let last = performance.now(), frames = 0, ema = 16; if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { S.playing = false; $('#play').textContent = 'Play'; }
   function tick(now) {
     requestAnimationFrame(tick);
-    const dt = Math.min(.05, (now - last) / 1000); last = now; if (!S.rig || !S.M || document.hidden || S.lost) return;
+    if (now < typing && ema > 22 && now - lastDraw < Math.min(400, ema * 4)) return;   // only a machine that is already struggling gives frames up
+    const typed = now < typing || now - typing < 200; lastDraw = now;
+    const dt = Math.min(typed ? .13 : .05, (now - last) / 1000); last = now; if (!S.rig || !S.M || document.hidden || S.lost) return;
     const M = S.M, auto = Math.min(1, 2.2 * M.T), ts = (S.speed || auto) * (S.playing ? 1 : 0);
     S.phase = frac(S.phase + dt * ts / M.T); S.time += dt * (S.playing ? Math.max(ts, .35) : 0);
     M.pose(S.phase, S.time);
@@ -236,13 +241,15 @@ Description: ${JSON.stringify(text.slice(0, 600))}`;
     const st = { phase: S.phase, time: S.time };
     if (M.mode === 'slither') { const hb = S.rig.spine.necks[0].head; st.track = [M.A, TAU / M.lamX, TAU * S.phase - TAU / M.lamX * R.off[0], R.skin.Girth * .9]; st.headX = S.rig.Hd[hb][0]; }
     try { R.frame(st); } catch (e) { console.error(e); }
-    $('#hud').textContent = (ts < .98 && S.playing ? 'slowed to ' + (ts >= .1 ? ts.toFixed(2) : ts.toFixed(3)) + '× · ' : '') + 'floor grid ' + fmtLen(S.gridM) + (M.v ? ' · ' + (M.v * S.rig.scale >= .1 ? (M.v * S.rig.scale).toFixed(2) + ' m/s' : (M.v * S.rig.scale * 100).toFixed(1) + ' cm/s') : '');
+    const ht = (ts < .98 && S.playing ? 'slowed to ' + (ts >= .1 ? ts.toFixed(2) : ts.toFixed(3)) + '× · ' : '') + 'floor grid ' + fmtLen(S.gridM) + (M.v ? ' · ' + (M.v * S.rig.scale >= .1 ? (M.v * S.rig.scale).toFixed(2) + ' m/s' : (M.v * S.rig.scale * 100).toFixed(1) + ' cm/s') : ''); if (ht !== hudText) $('#hud').textContent = hudText = ht;
     // start cheap and climb: quality rises only while frames stay fast, and steps back down if they do not
-    ema = ema * .9 + (now - (tick.t || now)) * .1; tick.t = now; frames++;
+    const ft = now - (tick.t || now); tick.t = now; frames++; if (typed) return;
+    if (ft > 3 * ema + 30 && !tick.out) tick.out = 1; else { tick.out = 0; ema = ema * .85 + Math.min(ft, 250) * .15; }   // one long frame (a rebuild, a shader compile) is not a trend
     if (frames === 90) { store.set('chimera.boot', '0'); store.set('chimera.level', String(level)); }
-    if (frames % 30 === 0) {
-      if (ema > 34) { if (R.shells > 0) { R.shells = Math.max(0, R.shells - 2); cap = R.shells; } else if (R.scale > .6) { R.scale = Math.max(.6, R.scale - .1); scaleCap = R.scale; } }
-      else if (ema < 21) { if (R.scale < scaleCap) R.scale = Math.min(scaleCap, R.scale + .1); else if (R.shells < cap) R.shells += 2; }
+    // judged by the clock, not by frame count: a slow machine is corrected within a second instead of a minute
+    if (now - rampAt > (ema > 34 ? 450 : 900)) { rampAt = now;
+      if (ema > 34) { const hard = ema > 70; if (R.shells > 0) { R.shells = hard ? 0 : Math.max(0, R.shells - 2); cap = R.shells; } else if (R.scale > .5) { R.scale = Math.max(.5, R.scale - (hard ? .2 : .1)); scaleCap = R.scale; } ema = Math.min(ema, 40); }
+      else if (ema < 20) { if (R.scale < scaleCap) R.scale = Math.min(scaleCap, R.scale + .1); else if (R.shells < cap) R.shells += 2; }
     }
   }
   // ── capabilities arrive later, if at all
