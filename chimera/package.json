@@ -1,0 +1,13 @@
+{
+  "name": "chimera-creature-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Procedural 3D creature engine in one HTML page",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node test/sweep.js && node test/prompts.js",
+    "test:presets": "node test/presets.js",
+    "test:export": "node test/export.js",
+    "test:flow": "node build.js && node test/flow.js"
+  }
+}

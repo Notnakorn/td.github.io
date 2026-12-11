@@ -1,0 +1,22 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#111;color:#ddd;font:11px sans-serif}#g{display:grid;gap:2px}.c{position:relative}.c span{position:absolute;left:4px;top:2px;text-shadow:0 0 3px #000}canvas{display:block}</style></head><body><div id="g"></div><canvas id="gl" style="position:absolute;left:-9999px"></canvas>
+<script>__CORE__
+window.addEventListener('error',e=>console.log('ERR',e.message,e.lineno));
+const q=new URLSearchParams(location.search), names=(q.get('c')||'horse').split(','), cols=+(q.get('cols')||4), cw=+(q.get('cw')||300), chh=+(q.get('ch')||220);
+const phs=(q.get('ph')||'.3').split(',').map(Number), views=(q.get('view')||'skin').split(','), yaws=(q.get('yaw')||'.62').split(',').map(Number), gaits=(q.get('g')||'').split(',');
+const G=document.getElementById('g'); G.style.gridTemplateColumns=`repeat(${cols},${cw}px)`;
+const glc=document.getElementById('gl'); glc.style.width=cw+'px'; glc.style.height=chh+'px';
+const R=CH.createRenderer(glc); const jobs=[];
+for(const n of names) for(const ph of phs) for(const v of views) for(const y of yaws) for(const gt of gaits) jobs.push({n,ph,v,y,gt});
+let cache={};
+(async()=>{ for(const j of jobs){ try{
+  let c=cache[j.n]; if(!c){ const spec=j.n.includes(' ')||j.n.includes('+')?CH.parse(j.n.replace(/\+/g,' ')):{base:j.n}; const g=CH.resolve(spec); const b=CH.build(g.body,{nodes:1.2e6,verts:+(q.get('v')||26000),density:CH.density(g.skin)}); c=cache[j.n]={g,rig:b.rig,geo:b.geo}; cache={[j.n]:c}; console.log(j.n,JSON.stringify(b.rig.stats)); }
+  R.setCreature(c.rig,c.geo); R.setSkin(c.g.skin,c.rig); R.env=c.g.body.habitat==='water'?'water':'land';
+  const M=CH.makeMotion(c.rig,Object.assign({},c.g.motion,j.gt?{gait:j.gt}:{}));
+  const pv=j.v.split(':'); R.view=pv[0]; R.project=pv.includes('naive')?0:1; R.grain=pv.includes('rest')?0:1; R.wire=pv.includes('wire')?1:0; R.cam.yaw=j.y; R.cam.pitch=+(q.get('pitch')||.16);
+  {const b=CH.posedBounds(c.rig,M);R.bounds(b.lo,b.hi);} R.resize(); R.fit(cw/chh); if(q.get('zoom'))R.cam.dist*=+q.get('zoom'); if(M.mode==='fly'||M.mode==='swim'){R.cam.tgt[1]+=0;}
+  M.pose(j.ph,1.3); R.frame({phase:j.ph,time:1.3}); 
+  const d=document.createElement('div'); d.className='c'; const cv=document.createElement('canvas'); cv.width=cw; cv.height=chh; cv.getContext('2d').drawImage(glc,0,0,cw,chh); d.appendChild(cv); const s=document.createElement('span'); s.textContent=j.n+' · '+M.name+' · '+j.v+' · φ'+j.ph; d.appendChild(s); G.appendChild(d);
+  await new Promise(r=>setTimeout(r,0));
+ }catch(e){console.log('FAIL',j.n,e.message,e.stack.split('\n')[1]);} }
+ console.log('glerr',R.gl.getError()); document.title='done'; })();
+</script></body></html>
