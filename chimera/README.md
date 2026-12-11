@@ -47,6 +47,14 @@ Limbs that are not walked on are arms with a behaviour: `swing`, `hold`, `strike
 
 `test/ask.js` drives the Ask Claude path with scripted replies standing in for the model. The live model path is not exercised by any test here.
 
+## The head stage: eyes
+
+Eyes are modelled, not painted. Each lidded eye is an eyeball with iris, pupil (round, vertical slit, or the horizontal bar of hoofed grazers) and a cornea that catches the light, set behind a lid shell with an almond opening. A blink brings the upper lid down to meet the lower. Fur shortens toward the eyes and stops at the lids.
+
+- Every eye is first seated: walked out along its gaze until it lies just under the skin. Before this, an eye specified inside the head (the tiger's and the wolf's were) was simply never visible.
+- `M.face(t)` gives gaze and blink as a pure function of time. Attention comes in fixations: the eyes jump to a new target, the head follows a moment later, and the eyes settle back to centre as it arrives. Blinks come every few seconds and ride along with most large glances.
+- Compound eyes and extra eyes on the body are still painted. Fish and snakes do not blink. The exported GLB still carries painted eyes in its vertex colours; the modelled eyes are not exported.
+
 ## Motion lab
 
 `node test/motion.js` samples one stride and measures what the body does: how far withers, croup and head travel, when in a leg's stance they peak, hoof clearance, back flexion and bending, stride time and duty factor. For the horse it sets these beside measurements of real horses and reports which fall outside tolerance:

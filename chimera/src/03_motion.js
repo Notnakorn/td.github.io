@@ -96,7 +96,18 @@ CH.makeMotion = function (rig, mo) {
     spine.necks.forEach((nk, hI) => { nk.bones.forEach(b => { attach(b); setE(b, fN(bones[b].u, hI, E[top])); }); attach(nk.head); setE(nk.head, fH(hI, E[top])); });
     spine.tail.forEach((b, i) => { attach(b); setE(b, fTl(i, bones[b].u, E[r])); });
   }
-  const look = (t, hI) => mo.alive ? [.1 * Math.sin(t * .63 + hI * 2.1) + .05 * Math.sin(t * 1.7 + hI), .04 * Math.sin(t * .9 + hI * 1.3)] : [0, 0];
+  // ── the face: where the animal is looking, and when it blinks. A pure function of time, so every frame can be replayed.
+  // Attention comes in fixations: the eyes jump to a new target, the head follows a moment later, and as it arrives the eyes
+  // settle back to the middle of their sockets. Blinks come every few seconds and ride along with most large glances.
+  const hsh = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  M.face = function (t, hI) {
+    if (!mo.alive) return { yaw: 0, pitch: 0, blink: 0, head: [0, 0] };
+    t += (hI || 0) * 1.7; const P = 2.3, n = Math.floor(t / P), u = t - n * P, tg = k => hsh(k) < .3 ? 0 : hsh(k + .5) * 2 - 1, a = tg(n - 1), b = tg(n), pa = hsh(n * 3.1 - 3.1) - .5, pb = hsh(n * 3.1) - .5;
+    const sac = sstep(0, .07, u), fol = sstep(.12, .8, u), bl = x => x < 0 || x > .32 ? 0 : x < .07 ? sstep(0, .07, x) : x < .11 ? 1 : 1 - sstep(.11, .32, x);
+    const Q = 3.7, m = Math.floor(t / Q); let blink = bl(t - m * Q - hsh(m + 9.3) * (Q - .6)); if (Math.abs(b - a) > .6) blink = Math.max(blink, bl(u + .03));
+    return { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08] };
+  };
+  const look = (t, hI) => { if (!mo.alive) return [0, 0]; const f = M.face(t, hI).head; return [.05 * Math.sin(t * .63 + hI * 2.1) + .025 * Math.sin(t * 1.7 + hI) + f[0], .03 * Math.sin(t * .9 + hI * 1.3) + f[1]]; };
   const stSig = (st, ph) => {
     let bob = 0, sway = 0, yaw = 0, roll = 0, fx = 0; const n = st.legs.length;
     for (const li of st.legs) { const l = limbs[li], s = legState(frac(ph + l.off), M.beta), pl = s.stance ? Math.sin(Math.PI * s.u) ** 2 : 0; bob += pl; sway += l.side * pl; yaw += l.side * s.fx * 2; roll += l.side * (s.stance ? 0 : Math.sin(Math.PI * s.u)); fx += s.fx; }

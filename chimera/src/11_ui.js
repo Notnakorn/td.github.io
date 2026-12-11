@@ -229,7 +229,7 @@ CH.startApp = function (saved) {
     R.off[0] += M.dir[0] * M.v * dt * ts; R.off[1] += M.dir[2] * M.v * dt * ts;
     const legs = S.rig.limbs; let li = 0;
     if (M.mode === 'gait') for (const l of legs) { if (l.kind !== 'leg') continue; const c = l.cur.contact; if (c && S.prevContact[li] === false) { R.feet.push([l.cur.ball[0] + R.off[0], l.cur.ball[2] + R.off[1], Math.max(l.spec.r[3] * 1.7, R.skin.Girth * .12), 1]); if (R.feet.length > 96) R.feet.splice(0, 48); } S.prevContact[li++] = c; }
-    const st = { phase: S.phase, time: S.time };
+    const st = { phase: S.phase, time: S.time, face: M.face ? M.face(S.time, 0) : null };
     if (M.mode === 'slither') { const hb = S.rig.spine.necks[0].head; st.track = [M.A, TAU / M.lamX, TAU * S.phase - TAU / M.lamX * R.off[0], R.skin.Girth * .9]; st.headX = S.rig.Hd[hb][0]; }
     try { R.frame(st); } catch (e) { console.error(e); }
     const ht = (ts < .98 && S.playing ? 'slowed to ' + (ts >= .1 ? ts.toFixed(2) : ts.toFixed(3)) + '× · ' : '') + 'floor grid ' + fmtLen(S.gridM) + (M.v ? ' · ' + (M.v * S.rig.scale >= .1 ? (M.v * S.rig.scale).toFixed(2) + ' m/s' : (M.v * S.rig.scale * 100).toFixed(1) + ' cm/s') : ''); if (ht !== hudText) $('#hud').textContent = hudText = ht;

@@ -115,7 +115,7 @@ CH.buildRig = function (body) {
     const rows = ey.rows || [[ey.fwd ?? .6, ey.up ?? .3, ey.side ?? .85, ey.r]];
     for (const [f, u, s, r] of rows) for (const sd of (s === 0 ? [0] : [-1, 1])) {
       const c = at3(H.len * f, rY * u, sd * H.r * s); cap(hb, c, c, r, r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sHead(f * H.len / Lhead) });
-      eyes.push({ c, r: r * 1.04, dir: norm(add(add(mul(side, sd), mul(hd, ey.look ?? .45)), mul(up, .12))), bone: hb, slit: ey.compound ? 2 : ey.slit ? 1 : 0 });
+      eyes.push({ c, r: r * 1.04, dir: norm(add(add(mul(side, sd), mul(hd, ey.look ?? .45)), mul(up, .12))), bone: hb, up: up.slice(), lid: ey.compound ? 0 : 1, slit: ey.compound ? 2 : ey.slit ? 1 : (body.limbs || []).some(q => q.foot === 'hoof') ? 3 : 0 });   // hoofed grazers have a horizontal bar pupil
     }
     const er = H.ear;
     if (er) for (const sd of [-1, 1]) {
@@ -278,6 +278,10 @@ CH.buildRig = function (body) {
   CH.blendAxes(P, meta, nP, i => meta[i].u);
   const rig = { body, scale: body.scale || 1, K0: body.flesh ?? .3, bones, spine, stations, limbs, P, nP, meta, eyes, spots, mouths, headInfo, pitch, total, hipH: stn.length ? Math.max(...limbs.filter(l => l.kind === 'leg').map(l => l.hipY)) : Math.max(.2, rT(.5) * aT(.5) * 2), nParts: nPart };
   rig.legged = stn.length > 0; rig.length = total;
+  // Seat the eyes. An eye whose centre was given inside the head could never be seen, however it was drawn (the tiger's and the
+  // wolf's were). Walk each one out along its gaze until it lies just under the skin.
+  { const ids = Array.from({ length: nP }, (_, i) => i), f = p => CH.fieldAt(P, ids, nP, p[0], p[1], p[2], rig.K0)[0];
+    for (const e of eyes) if (e.lid && e.up) { let p = e.c.slice(), d = f(p), n = 0; while (d < -e.r * .25 && n++ < 80) { p = madd(p, e.dir, Math.max(e.r * .15, -d * .6)); d = f(p); } e.c = p; } }
   return rig;
 };
 

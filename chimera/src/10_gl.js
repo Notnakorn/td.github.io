@@ -136,6 +136,38 @@ vec2 voro(vec3 p, out vec3 id) { vec3 r = NR * p; ivec3 T = ivec3(floor(r * 8.))
   for (int i = 0; i < 4; i++) { int j = k[i]; ivec3 q = ivec3(j % 3, (j / 3) % 3, j / 9) - 1; vec3 h = h3((I + q) & 7), d = vec3(q) + h - f; float dd = dot(d, d); if (dd < d1) { d2 = d1; d1 = dd; id = h; } else if (dd < d2) d2 = dd; }
   return sqrt(vec2(d1, d2)); }
 `;
+// ───────── eyeballs: small spheres behind the lids, turned by the gaze
+const VS_EYE = `#version 300 es
+precision highp float; layout(location=0) in vec3 aP; uniform mat4 uVP; uniform vec4 uC; out vec3 vN, vW;
+void main() { vN = aP; vW = uC.xyz + aP * uC.w; gl_Position = uVP * vec4(vW, 1.); }`;
+const FS_EYE = `#version 300 es
+precision highp float; precision highp int; in vec3 vN, vW; out vec4 o;
+uniform vec3 uCam, uSun, uSunC, uSkyC, uGndC, uG, uU, uIris; uniform vec4 uK, uL; uniform float uO;   // uO: angular size of the lid opening   // uK: pupil kind, glow, cos of the iris half-angle, lid opening. uL: lid colour, 1 when drawing the lids
+${NOISE}
+vec3 tone(vec3 x) { x *= 1.05; return pow(clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(1. / 2.2)); }
+void main() {
+  vec3 N = normalize(vN), V = normalize(uCam - vW), g = normalize(uG), rt = normalize(cross(uU, g)), up = cross(g, rt);
+  float ca = dot(N, g), ex = dot(N, rt), ey = dot(N, up);
+  if (uL.w > .5) { // The lids: a shell of skin around the ball with an almond cut out of it. In a blink the upper edge comes down to meet the lower.
+    float fx = ex / uO, fy = ey / uO, q = min(1., fx * fx / .46), bot = -.3 * (1. - q), top = mix(bot, .42 * (1. - q), uK.w), dd = min(top - fy, fy - bot);
+    if (ca > .1 && dd > 0.) discard;
+    float rim = ca > .1 ? 1. - smoothstep(0., .09, -dd) : 0.; vec3 c = mix(uL.rgb, vec3(.02, .015, .012), rim * .7);
+    o = vec4(tone(c * (uSunC * max(dot(N, uSun), 0.) * .8 + mix(uGndC, uSkyC, .5 + .5 * N.y) * .65)), 1.); return; }
+  float pup = uK.x > 2.5 ? (1. - smoothstep(.045, .07, abs(ey))) * (1. - smoothstep(.17, .21, abs(ex))) * step(.5, ca)       // horizontal bar: horse, goat, deer
+            : uK.x > .5 ? (1. - smoothstep(.026, .05, abs(ex))) * (1. - smoothstep(.17, .21, abs(ey))) * step(.5, ca)        // vertical slit: cat, snake, crocodile
+            : smoothstep(.9915, .9935, ca);                                                                                  // round
+  vec3 iris = uIris * (.5 + .75 * vnoise(N * 24.)) * (.5 + .5 * smoothstep(uK.z, 1., ca));
+  iris *= .35 + .65 * smoothstep(uK.z, uK.z + .12, ca);                                    // the dark ring where iris meets white
+  vec3 col = mix(vec3(.5, .46, .42), iris, smoothstep(uK.z - .03, uK.z + .02, ca)); col = mix(col, vec3(.008), pup);
+  float lidSh = 1. - .6 * smoothstep(-.01, (.42 * uK.w + .04) * uO * 1.06, ey);                         // the upper lid shades the top of the eye
+  vec3 lit = col * (uSunC * max(dot(N, uSun), 0.) * .9 + mix(uGndC, uSkyC, .5 + .5 * N.y) * .75) * lidSh;
+  // The cornea bulges more sharply than the globe it sits on. Highlights use that steeper surface, or a big eyeball seen through
+  // a small opening would be nearly flat and never catch the light.
+  vec3 Nc = normalize(g + (N - g * ca) * 3.6), H = normalize(uSun + V), Rf = reflect(-V, Nc); lit += uSunC * pow(max(dot(Nc, H), 0.), 90.) * 2.2;   // the wet highlight
+  lit += uSkyC * (.3 * smoothstep(.15, .85, Rf.y) + .25 * pow(1. - max(dot(Nc, V), 0.), 4.));                 // the sky mirrored in the cornea
+  lit += iris * uK.y * 2.2 * (1. - pup);
+  o = vec4(tone(lit), 1.);
+}`;
 const FS_GEN = `#version 300 es
 precision highp float; precision highp int; out vec4 o; uniform float uZ, uN; uniform int uKind;
 ${HASH}
@@ -159,7 +191,7 @@ uniform vec4 uC0, uC1, uC2, uC3, uCk, uCe, uCg, uC0b, uCh, uCt, uCb;
 uniform int uSurf, uSurf2, uPat, uDebug, uNEye, uNSpot, uNMou, uGrain, uWater;
 uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
 uniform float uPhase, uTime, uShell, uGirth, uBodyN, uLimbN, uSH, uST, uSeg, uFurDen, uEyeGlow, uAlpha, uShadowOn, uWaveN;
-uniform vec4 uEyeC[8], uEyeD[8], uSpot[8], uMouP[4], uMouN[4], uMouA[4];
+uniform vec4 uEyeC[8], uEyeD[8], uEyeU[8], uSpot[8], uMouP[4], uMouN[4], uMouA[4];
 ${NOISE}
 float pattern(vec3 q, float ax, float dv, out float m2) {
   m2 = 0.; float sc = uPScale;
@@ -261,6 +293,9 @@ void main() {
   // keratin, membranes, feather sheets
   float eye = 0.;
 #ifdef FUR
+  for (int i = 0; i < 8; i++) { if (i >= uNEye) break; if (uEyeU[i].w > -.5) { float de = length(vR - uEyeC[i].xyz) / uEyeC[i].w; if (de < 2.6 && uShell > smoothstep(1.2, 2.6, de)) discard; } }   // fur shortens toward the eyes and stops at the lids
+#endif
+#ifdef FUR
   float ker = 0., mem = vMisc.y;
 #else
   float ker = vMisc.x; vec3 kc = uCk.rgb * (.75 + .35 * vnoise(q * vec3(4., 30., 4.)));
@@ -272,9 +307,10 @@ void main() {
   if (uShell <= 0.) {
   for (int i = 0; i < 8; i++) { if (i >= uNEye) break; vec3 d = vR - uEyeC[i].xyz; float l = length(d), r = uEyeC[i].w; if (l < r * 1.18) {
     vec3 n = d / max(l, 1e-6); float ca = dot(n, normalize(uEyeD[i].xyz)); float lid = smoothstep(r * 1.18, r * 1.0, l);
+    if (uEyeU[i].w > -.5 && uDebug < 2) { if (l < r * 1.12) discard; continue; }   // a real eye is modelled here: the skin steps aside for it
     float pup = uEyeD[i].w > .5 && uEyeD[i].w < 1.5 ? smoothstep(.2, .1, abs(dot(n, vec3(0., 1., 0.)))) * smoothstep(.2, .5, ca) : smoothstep(.86, .9, ca);
     vec3 iris = uCe.rgb * (.55 + .8 * vnoise(n * 22.)) * smoothstep(.2, .55, ca); iris = mix(iris, vec3(.01), pup); iris = mix(vec3(.015, .012, .01), iris, smoothstep(.1, .3, ca));
-    if (uEyeD[i].w > 1.5) { vec3 id; vec2 f = voro(n * 9., id); iris = uCe.rgb * (.62 + .3 * smoothstep(0., .25, f.y - f.x)) * (.55 + .45 * smoothstep(-.4, .7, ca)); iris = mix(iris, vec3(.02), smoothstep(.95, .975, ca) * .85); }   // compound eye: facets and a pseudopupil, no iris
+    if (uEyeD[i].w > 1.5 && uEyeD[i].w < 2.5) { vec3 id; vec2 f = voro(n * 9., id); iris = uCe.rgb * (.62 + .3 * smoothstep(0., .25, f.y - f.x)) * (.55 + .45 * smoothstep(-.4, .7, ca)); iris = mix(iris, vec3(.02), smoothstep(.95, .975, ca) * .85); }   // compound eye: facets and a pseudopupil, no iris
     col = mix(col * .35, iris, lid); eye = lid; emis += lid * (1. - pup) * uEyeGlow; } }
   for (int i = 0; i < 8; i++) { if (i >= uNSpot) break; float l = length(vR - uSpot[i].xyz); col *= 1. - .85 * (1. - smoothstep(uSpot[i].w * .7, uSpot[i].w * 1.1, l)); }
   if (reg > 1.4 && reg < 2.6) for (int i = 0; i < 4; i++) { if (i >= uNMou) break; float a = dot(uMouA[i].xyz, vR), dd = abs(dot(uMouN[i].xyz, vR - uMouP[i].xyz)), w = uMouA[i].w;
@@ -369,6 +405,11 @@ CH.createRenderer = function (canvas, opt) {
   const pDeform = useTF ? prog(V(VS_DEFORM), '#version 300 es\nprecision mediump float; void main() {}', ['tPA', 'tNF', 'tG0', 'tG1', 'tG2', 'tG3', 'tFl']) : null, tf = useTF ? gl.createTransformFeedback() : null, pGen = prog(VS_SKY, FS_GEN);
   let pFur = null; const furProg = () => pFur || (pFur = prog(V(VS_BODY), V(FS_BODY).replace('#version 300 es\n', '#version 300 es\n#define FUR\n')));
   const pBody = prog(V(VS_BODY), V(FS_BODY)), pMain = pBody, pDepth = prog(V(VS_BODY), FS_DEPTH), pGround = prog(VS_GROUND, FS_GROUND), pSky = prog(VS_SKY, FS_SKY), pLine = prog(VS_LINE, FS_LINE), pDust = prog(VS_DUST, FS_DUST);
+  const pEye = prog(VS_EYE, FS_EYE), ball = gl.createVertexArray(); let ballN = 0;
+  { const P = [], I = [], A = 16, B = 10; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const th = Math.PI * j / B, ph = 2 * Math.PI * i / A; P.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)); }
+    for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; I.push(a, a + 1, b, a + 1, b + 1, b); } ballN = I.length;
+    gl.bindVertexArray(ball); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW); gl.bindVertexArray(null); }
   const quad = gl.createVertexArray(); gl.bindVertexArray(quad); const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   // bake the two noise volumes: slices are drawn into a small target and copied into the 3D texture
   const vol = (unit, N, near) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_3D, t); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, N, N, N); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, near ? gl.NEAREST : gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, near ? gl.NEAREST : gl.LINEAR); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.REPEAT); return t; };
@@ -437,7 +478,8 @@ CH.createRenderer = function (canvas, opt) {
       Gloss: sk.gloss ?? .4, Bump: sk.bump ?? .7, Wrinkle: sk.wrinkle ?? .5, Irid: sk.irid ?? 0, Glow: sk.glow ?? 0, Pulse: sk.pulse ?? 0, Cracks: sk.cracks ?? 0, EyeGlow: (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0,
       Girth: g, BodyN: total / g, LimbN: rig.hipH / g * 1.2, SH: sHead, ST: sTail, Seg: sk.surface === 'chitin' && T.segs > 2 ? total / (T.len / T.segs) : 0, FurDen: 30 / Math.max(.25, Math.sqrt(furLen * 5 + .2)), furLen: furLen * g * .9, WaveN: 1 / (total / g) * 1.2 };
     const ey = rig.eyes.slice(0, 8), spn = rig.spots.slice(0, 8), mo = rig.mouths.slice(0, 4);
-    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, +e.slit || 0], i * 4); }); R.skin.nEye = ey.length;
+    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); R.skin.eyeU = new Float32Array(32); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, +e.slit || 0], i * 4); R.skin.eyeU.set([...(e.up || [0, 1, 0]), e.lid && e.up ? 1 : -1], i * 4); }); R.skin.nEye = ey.length;
+    R.skin.eyes = ey.slice(0, 8); R.skin.eyeRGB = lin(sk.eye || '#c8922e'); R.skin.lidRGB = lin(sk.head || sk.base || '#777777'); R.skin.eyeGlowK = (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0; R.skin.blinks = !(rig.body.habitat === 'water') && rig.limbs.some(l => l.kind === 'leg' || l.kind === 'wing');
     R.skin.spot = new Float32Array(32); spn.forEach((e, i) => R.skin.spot.set([...e.c, e.r], i * 4)); R.skin.nSpot = spn.length;
     R.skin.mouP = new Float32Array(16); R.skin.mouN = new Float32Array(16); R.skin.mouA = new Float32Array(16); mo.forEach((e, i) => { R.skin.mouP.set([...e.p, e.from], i * 4); R.skin.mouN.set([...e.n, e.to], i * 4); R.skin.mouA.set([...e.ax, g * .045], i * 4); }); R.skin.nMou = mo.length;
   };
@@ -457,7 +499,7 @@ CH.createRenderer = function (canvas, opt) {
     const sk = R.skin, pBody = P || pMain; gl.useProgram(pBody.p);
     seti(pBody, { Bones: 0, Prims: 1, Shadow: 2, N3: 3, V3: 4, Surf: sk.Surf, Surf2: sk.Surf2, Pat: sk.Pat, Debug: dbg, NEye: sk.nEye, NSpot: sk.nSpot, NMou: sk.nMou, Grain: R.grain, Water: water });
     set(pBody, common); set(pBody, light); set(pBody, sk); set(pBody, extra);
-    gl.uniform4fv(pBody.u.uEyeC, sk.eyeC); gl.uniform4fv(pBody.u.uEyeD, sk.eyeD); gl.uniform4fv(pBody.u.uSpot, sk.spot); gl.uniform4fv(pBody.u.uMouP, sk.mouP); gl.uniform4fv(pBody.u.uMouN, sk.mouN); gl.uniform4fv(pBody.u.uMouA, sk.mouA);
+    gl.uniform4fv(pBody.u.uEyeC, sk.eyeC); gl.uniform4fv(pBody.u.uEyeD, sk.eyeD); gl.uniform4fv(pBody.u.uEyeU, sk.eyeU); gl.uniform4fv(pBody.u.uSpot, sk.spot); gl.uniform4fv(pBody.u.uMouP, sk.mouP); gl.uniform4fv(pBody.u.uMouN, sk.mouN); gl.uniform4fv(pBody.u.uMouA, sk.mouA);
   };
   // paint every vertex once through the skin shader, in the rest pose (bakes vertex colours for export)
   R.bake = function () {
@@ -488,6 +530,7 @@ CH.createRenderer = function (canvas, opt) {
     const VP = M4.mul(M4.persp(c.fov, W / H, c.dist * .05, c.dist * 12 + cur.rad * 8), M4.look(eye, c.tgt, [0, 1, 0]));
     const sun = norm([.45, .82, .5]), sr = cur.rad * 1.35, sc = [c.tgt[0], Math.max(c.tgt[1], sr * .3), c.tgt[2]];
     const LVP = M4.mul(M4.ortho(-sr, sr, -sr, sr, .1, sr * 6), M4.look(madd(sc, sun, sr * 3), sc, [0, 1, 0]));
+    if (sk.eyeU) { const open = sk.blinks && st.face ? 1 - (st.face.blink || 0) : 1; for (let i = 0; i < sk.nEye; i++) if (sk.eyeU[i * 4 + 3] >= 0) sk.eyeU[i * 4 + 3] = open; }
     const common = { K0: rig.K0, Project: R.project, AoR: g * .32, MaxStep: g * .7, FurLen: sk.furLen, FurSag: .5 };
     if (useTF) deformPass(common);
     const drawBody = (P, vp, shell) => { set(P, { VP: vp, Shell: shell }); gl.drawElements(gl.TRIANGLES, cur.nIdx, gl.UNSIGNED_INT, 0); };
@@ -511,6 +554,17 @@ CH.createRenderer = function (canvas, opt) {
     bindBody(dbg, common, light, { Phase: st.phase, Time: st.time, Alpha: ghost ? .32 : 1, Bake: 0 }, water);
     if (ghost) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
     drawBody(pBody, VP, 0);
+    if (dbg < 2 && sk.eyes && sk.eyes.length) { // the eyeballs, turned by the gaze
+      const f = st.face || { yaw: 0, pitch: 0, blink: 0 }, rig = cur.rig, rot = (v, k, a) => { const c = Math.cos(a), s2 = Math.sin(a), d = k[0] * v[0] + k[1] * v[1] + k[2] * v[2], x = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]; return [v[0] * c + x[0] * s2 + k[0] * d * (1 - c), v[1] * c + x[1] * s2 + k[1] * d * (1 - c), v[2] * c + x[2] * s2 + k[2] * d * (1 - c)]; };
+      const mv = (d, v) => [d[0] * v[0] + d[3] * v[1] + d[6] * v[2], d[1] * v[0] + d[4] * v[1] + d[7] * v[2], d[2] * v[0] + d[5] * v[1] + d[8] * v[2]];
+      gl.useProgram(pEye.p); gl.uniformMatrix4fv(pEye.u.uVP, false, VP); seti(pEye, { N3: 3, V3: 4 }); set(pEye, light); gl.bindVertexArray(ball); gl.disable(gl.CULL_FACE);
+      sk.eyes.forEach((e, i) => { if (!(e.lid && e.up) || !rig.D || !rig.D[e.bone]) return; const D = rig.D[e.bone], h = rig.bones[e.bone].head, o = mv(D, [e.c[0] - h[0], e.c[1] - h[1], e.c[2] - h[2]]), H = rig.Hd[e.bone];
+        const g = rot(rot(e.dir, e.up, f.yaw || 0), [0, 0, 1], f.pitch || 0);
+        const gr = mv(D, e.dir), cx = H[0] + o[0] - gr[0] * e.r * 2.25, cy = H[1] + o[1] - gr[1] * e.r * 2.25, cz = H[2] + o[2] - gr[2] * e.r * 2.25; gl.uniform1f(pEye.u.uO, .51); gl.uniform4f(pEye.u.uC, cx, cy, cz, e.r * 2.45); gl.uniform4f(pEye.u.uL, 0, 0, 0, 0); gl.uniform3fv(pEye.u.uG, mv(D, g)); gl.uniform3fv(pEye.u.uU, mv(D, e.up)); gl.uniform3fv(pEye.u.uIris, sk.eyeRGB);
+        gl.uniform4f(pEye.u.uK, +e.slit || 0, sk.eyeGlowK, .88, sk.eyeU[i * 4 + 3]); gl.drawElements(gl.TRIANGLES, ballN, gl.UNSIGNED_SHORT, 0);
+        gl.uniform4f(pEye.u.uC, cx, cy, cz, e.r * 2.6); gl.uniform4f(pEye.u.uL, sk.lidRGB[0], sk.lidRGB[1], sk.lidRGB[2], 1); gl.drawElements(gl.TRIANGLES, ballN, gl.UNSIGNED_SHORT, 0); });
+      gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);   // later passes expect the body's own buffers
+    }
     if (dbg === 0 && sk.furLen > 0 && R.shells > 0) { const F = furProg(); bindBody(0, common, light, { Phase: st.phase, Time: st.time, Alpha: 1, Bake: 0 }, water, F); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);   /* outward faces only: the far side is hidden behind the body anyway */ for (let i = 1; i <= R.shells; i++) drawBody(F, VP, i / R.shells); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.useProgram(pBody.p); }
     gl.disable(gl.BLEND);
     if (R.wire && !ghost) { gl.bindVertexArray(cur.wv); set(pBody, { Alpha: .5 }); seti(pBody, { Debug: 1 }); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_ALPHA); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); set(pBody, { VP, Shell: 0 }); gl.drawElements(gl.LINES, cur.nLine, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.BLEND); }
