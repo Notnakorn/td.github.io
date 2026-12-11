@@ -39,7 +39,10 @@ CH.buildRig = function (body) {
     meta.push({ b: bs, sA: o.s ?? 0, sB: o.s ?? 0, tA: o.tA ?? 0, tB: o.tB ?? 1, reg: o.reg ?? 7, mat: o.mat ?? 3, fur: o.fur ?? 0, mane: 0, breath: 0, flex: 0, flow: o.flow || norm(sub(C, A)), thin: 1 });
   }
   const T = body.torso, N = body.neck || { len: 0 }, H = body.head || { len: .01, r: .01 }, TL = body.tail || { len: 0 }, U = body.upper;
-  const LS = (body.limbs || []).map(l => { const o = Object.assign({ region: 'torso', at: 0, side: 'pair', yaw: 0, drop: .35, hipW: .7 }, l); if (o.kind === 'leg') { const s = STANCE[o.stance || 'digi']; for (const k in s) if (o[k] == null) o[k] = s[k]; if (o.sprawl > .3 && !l.yaw) o.yaw = 90; if (!o.pole) o.pole = o.sprawl > .3 ? 'up' : 'fwd'; } return o; });
+  const LS = (body.limbs || []).map(l => { const o = Object.assign({ region: 'torso', at: 0, side: 'pair', yaw: 0, drop: .35, hipW: .7 }, l); if (o.kind === 'leg') { const s = STANCE[o.stance || 'digi']; for (const k in s) if (o[k] == null) o[k] = s[k]; if (o.sprawl > .3 && !l.yaw) o.yaw = 90; if (!o.pole) o.pole = o.sprawl > .3 ? 'up' : 'fwd'; o._pole = !!l.pole; } return o; });
+  { // an elbow points back and a knee points forward: forelegs that were not told otherwise bend the right way
+    const walkers = LS.filter(l => l.kind === 'leg' && l.region === 'torso' && !(l.sprawl > .3)), rear = Math.min(...walkers.map(l => l.at));
+    if (walkers.length > 1) for (const l of walkers) if (!l._pole && l.at > .55 && l.at - rear > .3) l.pole = 'back'; }
   const rT = u => prof(T.r, u), aT = u => prof(T.asp ?? 1, u);
   // 1. stations: the legs decide how the torso sits
   const legSpecs = LS.filter(l => l.kind === 'leg'), stn = [];
@@ -197,7 +200,11 @@ CH.buildRig = function (body) {
         const rad = L.side === 'mid' ? [Math.cos(yaw), 0, Math.sin(yaw)] : (L.yaw ? [Math.cos(yaw), 0, sd * Math.sin(yaw)] : [1, 0, 0]);
         const hz = L.side === 'mid' ? add(sp, mul(rad, L.hipW * rW)) : hip; hz[1] = hip[1];
         const out = L.st.Rh + l3 * Math.cos(a);
-        const ball = [hz[0] + rad[0] * out + (L.homeX || 0), L.st.rf, hz[2] + rad[2] * out + sd * (L.splay || 0)];
+        // A foreleg hangs from a shoulder joint that sits ahead of the elbow: the upper arm slopes back, the forearm drops straight
+        // down. So the foot stands behind the shoulder, not under it. (Planted under it, the elbow has to jut back and the leg zig-zags.)
+        const fore = L.pole === 'back' && !(L.sprawl > .3) && L.stance !== 'column', hX = L.homeX ?? (fore ? -l1 * ({ ungu: .56, digi: .5, planti: .3 }[L.stance] || .4) : 0);   // pillar legs (elephant) stand under the shoulder
+        if (fore && L.ext < .94) L = Object.assign({}, L, { ext: .94 });
+        const ball = [hz[0] + rad[0] * out + hX, L.st.rf, hz[2] + rad[2] * out + sd * (L.splay || 0)];
         const ankle = add(add(ball, mul(rad, -l3 * Math.cos(a))), [0, l3 * Math.sin(a), 0]);
         // a leg that cannot reach the ground from where its hip ended up simply grows until it can
         { const need = vlen(sub(ankle, hz)), have = L.ext * (l1 + l2); if (need > have * 1.02) { const k = need / have; L = Object.assign({}, L, { segs: [l1 * k, l2 * k, l3, l4] }); } }

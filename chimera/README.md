@@ -25,7 +25,7 @@ node test/prompts.js     # prompt reader → build → motion → lab for 41 pro
 node test/export.js      # writes .glb files into out/ and checks their structure
 ```
 
-`test/flow.js`, `test/sheet.js`, `test/perf.js` and `test/ask.js` drive the page in a headless browser and need Playwright (`npm i playwright`; set `CHROME` to use an installed Chrome).
+`test/motion.js` is described under Motion lab. `test/flow.js`, `test/sheet.js`, `test/perf.js` and `test/ask.js` drive the page in a headless browser and need Playwright (`npm i playwright`; set `CHROME` to use an installed Chrome).
 
 ## Quality modes
 
@@ -46,6 +46,21 @@ Inside Claude, the Ask Claude button asks a model for such a design. The prompt 
 Limbs that are not walked on are arms with a behaviour: `swing`, `hold`, `strike` (carried folded, lashes out and snaps back) or `reach` (pincers). Arms are modelled half open and carried folded with `tuck`, because segments that touch in the modelled pose would be skinned as one lump.
 
 `test/ask.js` drives the Ask Claude path with scripted replies standing in for the model. The live model path is not exercised by any test here.
+
+## Motion lab
+
+`node test/motion.js` samples one stride and measures what the body does: how far withers, croup and head travel, when in a leg's stance they peak, hoof clearance, back flexion and bending, stride time and duty factor. For the horse it sets these beside measurements of real horses and reports which fall outside tolerance:
+
+- Rhodin et al. 2022, *Timing of Vertical Head, Withers and Pelvis Movements Relative to the Footfalls in Different Equine Gaits and Breeds* (Animals 12:21): vertical travel and its timing at walk and trot, stride time, duty factor.
+- Jobst, Zsoldos & Licka, *Trunk kinematics and limb movement of horses walking backwards and forwards in hand and lifting a single limb*: hoof clearance, back flexion and lateral bending at a walk.
+
+Before this lab existed the horse passed 9 of 20 checks: the croup travelled 1.8% of withers height against a measured 4.9%, the head 1.5% against 7.2% and in the wrong phase, and hooves were lifted 10% against 4.3%. It now passes 20 of 20. What changed in the engine to get there:
+
+- Croup and withers have their own vertical travel, and the head is calibrated per creature to nod against the withers at a walk and ride with the trunk at a trot.
+- Forelegs hang from a shoulder blade that pivots high on the chest and swings with the limb, and stand behind the shoulder joint rather than under it, so the forearm drops straight instead of zig-zagging and the leg no longer has to fold deeply to cover a stride.
+- Walking step height comes from measured clearance; the back flexes at a walk; forelegs default to elbow-back.
+
+Limits: the open motion-capture recordings (PFERD and others) could not be downloaded into the build environment, so the references are published summary figures, not curves. Millimetre figures are converted with an assumed withers height of 1.62 m. Only the horse has references. Other quadrupeds use the horse's relations with a smaller, assumed head nod; bipeds only received larger vertical travel and pelvic roll. Pillar-legged walkers (elephant) are deliberately left as they were.
 
 ## Where the frame time goes
 
