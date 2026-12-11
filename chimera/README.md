@@ -25,7 +25,7 @@ node test/prompts.js     # prompt reader → build → motion → lab for 41 pro
 node test/export.js      # writes .glb files into out/ and checks their structure
 ```
 
-`test/flow.js`, `test/sheet.js` and `test/perf.js` drive the page in a headless browser and need Playwright (`npm i playwright`; set `CHROME` to use an installed Chrome).
+`test/flow.js`, `test/sheet.js`, `test/perf.js` and `test/ask.js` drive the page in a headless browser and need Playwright (`npm i playwright`; set `CHROME` to use an installed Chrome).
 
 ## Quality modes
 
@@ -36,6 +36,16 @@ The page writes a boot counter before anything heavy runs and clears it once fra
 | Full | `#full` | Everything on. Every device starts without fur and climbs while frames stay fast; phones also start at 0.8× resolution. |
 | Light | `#light` | No fur shells or shadows, smaller shaders, two projection steps, about 10k vertices. |
 | Safe | `#safe` | Light, plus plain skinning with no field code in the vertex shader. |
+
+## Designed creatures and Ask Claude
+
+A creature can also be written as one self-contained design: body plan, skin and motion as plain JSON, with nothing inherited from a built-in animal. `src/06_designs.js` holds the built-in ones (mantis, frog, turtle) and the grammar. Adding a design there adds it to the bestiary and to the prompt reader's vocabulary on every copy of the page.
+
+Inside Claude, the Ask Claude button asks a model for such a design. The prompt carries the whole grammar and six worked examples and asks for anatomy first: body regions, which limbs walk and which grasp or strike, posture, covering, gait. The page then builds the skeleton and, if legs cannot reach the ground, limbs were incomplete or the gait is impossible for that leg count, sends those findings back for one correction. Every value in a reply is checked against a schema: unknown keys are dropped and numbers are clamped. A creature designed this way is kept in that browser's bestiary, and its genome (Lab tab) is self-contained, so it can be pasted into any other copy of the page.
+
+Limbs that are not walked on are arms with a behaviour: `swing`, `hold`, `strike` (carried folded, lashes out and snaps back) or `reach` (pincers). Arms are modelled half open and carried folded with `tuck`, because segments that touch in the modelled pose would be skinned as one lump.
+
+`test/ask.js` drives the Ask Claude path with scripted replies standing in for the model. The live model path is not exercised by any test here.
 
 ## Where the frame time goes
 

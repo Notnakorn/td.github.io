@@ -112,7 +112,7 @@ CH.buildRig = function (body) {
     const rows = ey.rows || [[ey.fwd ?? .6, ey.up ?? .3, ey.side ?? .85, ey.r]];
     for (const [f, u, s, r] of rows) for (const sd of (s === 0 ? [0] : [-1, 1])) {
       const c = at3(H.len * f, rY * u, sd * H.r * s); cap(hb, c, c, r, r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sHead(f * H.len / Lhead) });
-      eyes.push({ c, r: r * 1.04, dir: norm(add(add(mul(side, sd), mul(hd, ey.look ?? .45)), mul(up, .12))), bone: hb });
+      eyes.push({ c, r: r * 1.04, dir: norm(add(add(mul(side, sd), mul(hd, ey.look ?? .45)), mul(up, .12))), bone: hb, slit: ey.compound ? 2 : ey.slit ? 1 : 0 });
     }
     const er = H.ear;
     if (er) for (const sd of [-1, 1]) {
@@ -167,14 +167,18 @@ CH.buildRig = function (body) {
   for (const D of body.dorsal || []) {
     const onTail = D.region === 'tail', onNeck = D.region === 'neck';
     const chain = onTail ? spine.tail : onNeck ? spine.necks[0].bones : spine.torso, nC = chain.length;
-    const ptAt = f => { const g = clamp(f, 0, .9999) * nC, i = Math.floor(g), b = bones[chain[i]]; const d = norm(sub(b.tail, b.head)), u = upRef(d); const uu = onTail ? i / nC + (g - i) / nC : f; const rr = onTail ? prof(TL.r, uu) * prof(TL.asp ?? 1, uu) : onNeck ? prof(N.r, f) * prof(N.asp ?? 1, f) : rT(f) * aT(f); return { p: madd(mix3(b.head, b.tail, g - i), u, rr * .85), u, d, b: chain[i], s: onTail ? sTail(f) : onNeck ? sNeck(f) : sTor(f) }; };
+    const ptAt = f => { const g = clamp(f, 0, .9999) * nC, i = Math.floor(g), b = bones[chain[i]]; const d = norm(sub(b.tail, b.head)), u = upRef(d); const uu = onTail ? i / nC + (g - i) / nC : f; const rr = onTail ? prof(TL.r, uu) * prof(TL.asp ?? 1, uu) : onNeck ? prof(N.r, f) * prof(N.asp ?? 1, f) : rT(f) * aT(f); return { p: madd(mix3(b.head, b.tail, g - i), u, rr * .85), u, d, r: rr, w: onTail ? prof(TL.r, uu) : onNeck ? prof(N.r, f) : rT(f), ax: mix3(b.head, b.tail, g - i), b: chain[i], s: onTail ? sTail(f) : onNeck ? sNeck(f) : sTor(f) }; };
     if (D.type === 'fin') { const a = ptAt(D.at + D.len / T.len / 2), b = ptAt(D.at - D.len / T.len / 2), c = ptAt(D.at); tri([a.b, b.b, c.b], a.p, b.p, add(madd(c.p, c.u, D.h), mul(c.d, -(D.sweep ?? .5) * D.h)), .028, .02, D.th ?? .014, { part: part(), reg: 7, s: c.s, mat: 3, flow: c.u }); }
     else if (D.type === 'sail') { const n = D.n || 6, pS = part(); for (let i = 0; i < n; i++) { const a = ptAt(lerp(D.from, D.to, i / n)), b = ptAt(lerp(D.from, D.to, (i + 1) / n)), hA = D.h * Math.sin(Math.PI * (i + .15) / (n + .3)), hB = D.h * Math.sin(Math.PI * (i + 1.15) / (n + .3)), th = D.th ?? .016; const ta = madd(a.p, a.u, hA), tb = madd(b.p, b.u, hB); tri([a.b, b.b, a.b], a.p, b.p, ta, th * 1.5, th * 1.5, th, { part: pS, reg: 7, s: a.s, mat: 3, flow: a.u }); tri([b.b, b.b, a.b], b.p, tb, ta, th * 1.5, th, th, { part: pS, reg: 7, s: b.s, mat: 3, flow: a.u }); } }
     else if (D.type === 'spines') { const n = D.n || 8; for (let i = 0; i < n; i++) { const f = lerp(D.from, D.to, (i + .5) / n), a = ptAt(f), hh = D.h * (D.even ? 1 : .45 + .55 * Math.sin(Math.PI * (i + .5) / n)); for (const sd of (D.pair ? [-1, 1] : [0])) { const dd = norm(add(add(a.u, mul(a.d, -(D.back ?? .35))), [0, 0, sd * (D.out ?? .5)])); cap(a.b, madd(a.p, a.u, -hh * .15), madd(a.p, dd, hh), D.r ?? hh * .28, (D.r ?? hh * .28) * (D.flat ? .5 : .15), { asp: D.flat ? 2.6 : 1, u: a.d, part: part(), k: .5, mat: 1, fur: 0, reg: 9, s: a.s }); } } }
+    else if (D.type === 'shell') { // a carapace: a flattened keratin dome that rides on the spine and swallows the back
+      const n = Math.max(2, D.n || 4), pS = part(), f0 = D.from ?? .04, f1 = D.to ?? .96, w = D.w ?? 1.22, lift = D.h ?? .15;
+      for (let i = 0; i < n; i++) { const a = ptAt(lerp(f0, f1, i / n)), b = ptAt(lerp(f0, f1, (i + 1) / n)), k0 = .5 + .5 * Math.sin(Math.PI * i / n), k1 = .5 + .5 * Math.sin(Math.PI * (i + 1) / n);
+        cap(a.b, madd(a.ax, a.u, lift * a.w), madd(b.ax, b.u, lift * b.w), a.w * w * k0, b.w * w * k1, { asp: D.asp ?? .8, u: a.u, part: pS, k: .4, mat: 1, fur: 0, reg: 9, s: a.s }); } }
     else if (D.type === 'hump') { const a = ptAt(D.at); cap(a.b, madd(a.p, a.d, -D.len / 2), madd(a.p, a.d, D.len / 2), D.r, D.r, { asp: D.asp ?? 1, part: part(), reg: 0, s: a.s, fur: D.fur ?? 1, mane: D.mane || 0 }); }
     else if (D.type === 'shell') { const a = ptAt(.5), c = torsoPt(.5); cap(a.b, madd(c, a.d, -D.len / 2 + D.r * .2), madd(c, a.d, D.len / 2 - D.r * .2), D.r, D.r, { asp: D.asp ?? .55, part: part(), k: .5, mat: 1, fur: 0, reg: 9, s: a.s }); }
   }
-  for (const e of body.eyes || []) for (const sd of (e.side === 0 ? [0] : [-1, 1])) { const p = torsoPt(e.at), u = torsoUp(e.at), c = add(madd(p, u, rT(e.at) * aT(e.at) * e.up), [0, 0, sd * rT(e.at) * e.side]); cap(torsoBone(e.at), c, c, e.r, e.r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sTor(e.at) }); eyes.push({ c, r: e.r * 1.04, dir: norm([e.look ?? 0, .2, sd || .0]), bone: torsoBone(e.at), slit: e.slit }); }
+  for (const e of body.eyes || []) for (const sd of (e.side === 0 ? [0] : [-1, 1])) { const p = torsoPt(e.at), u = torsoUp(e.at), c = add(madd(p, u, rT(e.at) * aT(e.at) * e.up), [0, 0, sd * rT(e.at) * e.side]); cap(torsoBone(e.at), c, c, e.r, e.r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sTor(e.at) }); eyes.push({ c, r: e.r * 1.04, dir: norm([e.look ?? 0, .2, sd || .0]), bone: torsoBone(e.at), slit: e.compound ? 2 : e.slit ? 1 : 0 }); }
   // 3. limbs
   const stations = stn.map(s => ({ at: s.at, x: torsoPt(s.at)[0], bone: torsoBone(s.at), legs: [] }));
   for (let L of LS) {
@@ -222,6 +226,10 @@ CH.buildRig = function (body) {
         const dirs = L.dirs ? L.dirs.map(q => norm([q[0], q[1], q[2] * sd])) : [norm([L.fwd ?? .06, -1, sd * (L.out ?? .25)]), norm([.28, -1, sd * .1]), norm([.3, -1, sd * .05])], bs = [], pA = part(); let c = sh, acc = 0; const tot = L.segs[0] + L.segs[1] + L.segs[2];
         for (let i = 0; i < 3; i++) { const nx = madd(c, dirs[i], L.segs[i]), b = bone('arm' + idx + '_' + i, i ? bs[i - 1] : ab, c, nx, 'arm'); bs.push(b); const t0 = acc / tot; acc += L.segs[i]; cap(b, c, nx, L.r[i] * (i === 2 ? 1.25 : 1), L.r[i + 1] * (i === 2 ? 1.1 : 1), { asp: i === 2 ? .55 : 1, u: [1, 0, 0], part: pA, reg: 5, s: sS, tA: t0, tB: acc / tot, fur: L.fur ?? .7, flex: i < 2 ? .8 : 0 }); c = nx; }
         if (L.claw) { const b = bs[2], pp = part(); for (const q of [-1, 1]) { const dd = norm(add(dirs[2], [q * .5, 0, 0])); cap(b, madd(c, dirs[2], -L.segs[2] * .3), madd(c, dd, L.claw), L.r[3] * .9, L.r[3] * .15, { part: pp, mat: 1, fur: 0, k: .6, reg: 9, s: sS, tA: 1, tB: 1, asp: .7 }); } }
+        if (L.spines) { // raptorial teeth along the inner edges of the two outer segments, pointing into the fold
+          const pS = part(), jt = [sh, madd(sh, dirs[0], L.segs[0])]; jt.push(madd(jt[1], dirs[1], L.segs[1]), madd(madd(jt[1], dirs[1], L.segs[1]), dirs[2], L.segs[2]));
+          for (const i of [1, 2]) { const d = dirs[i], o = i === 1 ? dirs[2] : mul(dirs[1], -1); let q = sub(o, mul(d, dot(o, d))); q = vlen(q) > .05 ? norm(q) : upRef(d); const rr = lerp(L.r[i], L.r[i + 1], .5), nS = L.spines;
+            for (let j = 0; j < nS; j++) { const a = mix3(jt[i], jt[i + 1], .34 + .6 * (j + .5) / nS); cap(bs[i], madd(a, q, rr * .5), madd(a, norm(add(q, mul(d, i === 1 ? .35 : -.35))), rr * (i === 1 ? 2.1 : 1.7)), rr * .34, rr * .08, { part: pS, k: .35, mat: 1, fur: 0, reg: 9, s: sS, tA: 1, tB: 1 }); } } }
         limbs.push({ kind: 'arm', side, spec: L, attach: ab, bones: bs });
       } else if (L.kind === 'wing') {
         const S = add(add(sp, mul(up, (L.up ?? .55) * rH)), mul(zs, (L.hipW ?? .75) * rW));

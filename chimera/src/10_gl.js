@@ -272,8 +272,9 @@ void main() {
   if (uShell <= 0.) {
   for (int i = 0; i < 8; i++) { if (i >= uNEye) break; vec3 d = vR - uEyeC[i].xyz; float l = length(d), r = uEyeC[i].w; if (l < r * 1.18) {
     vec3 n = d / max(l, 1e-6); float ca = dot(n, normalize(uEyeD[i].xyz)); float lid = smoothstep(r * 1.18, r * 1.0, l);
-    float pup = uEyeD[i].w > .5 ? smoothstep(.2, .1, abs(dot(n, vec3(0., 1., 0.)))) * smoothstep(.2, .5, ca) : smoothstep(.86, .9, ca);
+    float pup = uEyeD[i].w > .5 && uEyeD[i].w < 1.5 ? smoothstep(.2, .1, abs(dot(n, vec3(0., 1., 0.)))) * smoothstep(.2, .5, ca) : smoothstep(.86, .9, ca);
     vec3 iris = uCe.rgb * (.55 + .8 * vnoise(n * 22.)) * smoothstep(.2, .55, ca); iris = mix(iris, vec3(.01), pup); iris = mix(vec3(.015, .012, .01), iris, smoothstep(.1, .3, ca));
+    if (uEyeD[i].w > 1.5) { vec3 id; vec2 f = voro(n * 9., id); iris = uCe.rgb * (.62 + .3 * smoothstep(0., .25, f.y - f.x)) * (.55 + .45 * smoothstep(-.4, .7, ca)); iris = mix(iris, vec3(.02), smoothstep(.95, .975, ca) * .85); }   // compound eye: facets and a pseudopupil, no iris
     col = mix(col * .35, iris, lid); eye = lid; emis += lid * (1. - pup) * uEyeGlow; } }
   for (int i = 0; i < 8; i++) { if (i >= uNSpot) break; float l = length(vR - uSpot[i].xyz); col *= 1. - .85 * (1. - smoothstep(uSpot[i].w * .7, uSpot[i].w * 1.1, l)); }
   if (reg > 1.4 && reg < 2.6) for (int i = 0; i < 4; i++) { if (i >= uNMou) break; float a = dot(uMouA[i].xyz, vR), dd = abs(dot(uMouN[i].xyz, vR - uMouP[i].xyz)), w = uMouA[i].w;
@@ -436,7 +437,7 @@ CH.createRenderer = function (canvas, opt) {
       Gloss: sk.gloss ?? .4, Bump: sk.bump ?? .7, Wrinkle: sk.wrinkle ?? .5, Irid: sk.irid ?? 0, Glow: sk.glow ?? 0, Pulse: sk.pulse ?? 0, Cracks: sk.cracks ?? 0, EyeGlow: (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0,
       Girth: g, BodyN: total / g, LimbN: rig.hipH / g * 1.2, SH: sHead, ST: sTail, Seg: sk.surface === 'chitin' && T.segs > 2 ? total / (T.len / T.segs) : 0, FurDen: 30 / Math.max(.25, Math.sqrt(furLen * 5 + .2)), furLen: furLen * g * .9, WaveN: 1 / (total / g) * 1.2 };
     const ey = rig.eyes.slice(0, 8), spn = rig.spots.slice(0, 8), mo = rig.mouths.slice(0, 4);
-    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, e.slit ? 1 : 0], i * 4); }); R.skin.nEye = ey.length;
+    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, +e.slit || 0], i * 4); }); R.skin.nEye = ey.length;
     R.skin.spot = new Float32Array(32); spn.forEach((e, i) => R.skin.spot.set([...e.c, e.r], i * 4)); R.skin.nSpot = spn.length;
     R.skin.mouP = new Float32Array(16); R.skin.mouN = new Float32Array(16); R.skin.mouA = new Float32Array(16); mo.forEach((e, i) => { R.skin.mouP.set([...e.p, e.from], i * 4); R.skin.mouN.set([...e.n, e.to], i * 4); R.skin.mouA.set([...e.ax, g * .045], i * 4); }); R.skin.nMou = mo.length;
   };

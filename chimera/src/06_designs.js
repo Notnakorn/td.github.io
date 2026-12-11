@@ -1,0 +1,145 @@
+// ───────────────────────── designed creatures ─────────────────────────
+// Creatures written in the designer grammar: the same JSON that Ask Claude returns. Each stands on its own;
+// nothing is inherited from a built-in animal. Adding one here adds it to the bestiary and to the prompt reader.
+const DESIGNS = CH.DESIGNS = {
+  mantis: {
+    name: 'praying mantis', latin: ['Mantis', 'religiosa'], like: 'ant',
+    notes: 'Long raised prothorax carrying a triangular head and two folded raptorial forelegs; walks on the four rear legs; long abdomen under folded wings.',
+    body: {
+      scale: .011,
+      torso: { len: 1, segs: 2, r: [.17, .2, .17], asp: .85, pitch: 6, breath: 0 },
+      upper: { len: 1.9, segs: 2, pitch: 36, r: [.15, .11, .1, .13], asp: .78 },
+      neck: { len: .12, segs: 1, pitch: 25, r: [.07, .07] },
+      head: { len: .3, r: .23, asp: .7, pitch: -58, taper: .8, jaw: false, eye: { r: .11, fwd: .5, up: .3, side: .95, look: .6, compound: true } },
+      tail: { len: 3.1, segs: 4, pitch: -4, r: [.18, .3, .25, .07], asp: .72 },
+      dorsal: [{ type: 'shell', region: 'tail', from: 0, to: .9, w: 1.12, h: .3, asp: .42, n: 4 }],   // the folded wing cases lying over the abdomen
+      limbs: [
+        { kind: 'arm', region: 'upper', at: .86, segs: [.85, 1.05, .9], r: [.06, .1, .055, .02], dirs: [[.72, -.68, .18], [.5, .85, .12], [.45, -.9, .02]], up: -.3, hipW: .9, act: 'strike', every: 5, tuck: .85, spines: 5 },
+        { kind: 'leg', at: .8, segs: [1.05, 1.15, .55, .15], r: [.05, .035, .028, .022, .018], stance: 'arthro', yaw: 72, sprawl: 1.05, a: 45, foot: 'tip', hipW: .85, drop: .2 },
+        { kind: 'leg', at: .15, segs: [1.25, 1.4, .6, .15], r: [.05, .035, .028, .022, .018], stance: 'arthro', yaw: 128, sprawl: 1.05, a: 45, foot: 'tip', hipW: .85, drop: .2 },
+        { kind: 'tentacle', region: 'head', at: .8, off: [.3, .7, .3], yaw: 22, pitch: 55, n: 5, len: 1.2, r0: .02, r1: .01, curl: -25, anim: 'antenna' },
+      ],
+    },
+    skin: { surface: 'chitin', pattern: 'none', base: '#6c9c38', belly: '#a3c468', pat: '#496f28', eye: '#cfdc8c', keratin: '#55772a', gloss: .45 },
+    motion: { gait: 'crawl', pace: 0, cadence: .5, sway: 1.6 },
+  },
+  frog: {
+    name: 'frog', latin: ['Rana', 'temporaria'], like: 'lizard',
+    notes: 'Squat body sitting nose-up, no neck or tail, wide flat head with eyes on top; short forelegs, very long folded hind legs; moves in bounds.',
+    body: {
+      scale: .04,
+      torso: { len: 1, segs: 3, r: [.3, .42, .36], asp: [.75, .8, .78], pitch: 20, breath: .5 },
+      neck: { len: .08, segs: 1, pitch: 8, r: [.3, .3] },
+      head: { len: .4, r: .34, asp: .62, pitch: -16, jaw: true, snout: { len: .2, r0: .28, r1: .18, drop: .12, asp: .5, mouth: 1.2, nostril: true }, eye: { r: .11, fwd: .4, up: .55, side: .78, look: .25 } },
+      limbs: [
+        { kind: 'leg', at: .9, segs: [.36, .36, .16, .12], r: [.09, .065, .05, .045, .04], stance: 'sprawl', yaw: 50, foot: 'pad', hipW: .8, drop: .35, ext: .85 },
+        { kind: 'leg', at: .08, segs: [.52, .55, .3, .24], r: [.17, .1, .06, .05, .04], stance: 'sprawl', yaw: 100, foot: 'pad', hipW: .85, drop: .3, ext: .32 },
+      ],
+    },
+    skin: { surface: 'slick', pattern: 'blotch', base: '#5f9a3c', belly: '#e4e2ae', pat: '#2f5a22', eye: '#d8a020', gloss: .85, counter: .8 },
+    motion: { gait: 'bound', bounce: 1.4 },
+  },
+  turtle: {
+    name: 'turtle', latin: ['Testudo', 'graeca'], like: 'lizard',
+    notes: 'Low body under a domed keratin shell; short sprawled legs, small beaked head on a retractable neck, stub tail; slow walk.',
+    body: {
+      scale: .28,
+      torso: { len: 1, segs: 2, r: [.3, .4, .34], asp: .55, breath: .1 },
+      dorsal: [{ type: 'shell', from: .02, to: .98, w: 1.2, h: .12, asp: .78, n: 4 }],
+      neck: { len: .3, segs: 2, pitch: 14, r: [.1, .085] },
+      head: { len: .2, r: .105, asp: .9, pitch: -8, jaw: true, snout: { len: .09, r0: .085, r1: .055, drop: .2, asp: .8, beak: true }, eye: { r: .024, fwd: .6, up: .3, side: .8 } },
+      tail: { len: .25, segs: 2, pitch: -18, r: [.06, .02] },
+      limbs: [
+        { kind: 'leg', at: .84, segs: [.22, .2, .1, .08], r: [.095, .085, .075, .07, .06], stance: 'sprawl', yaw: 58, foot: 'pad', claws: .03, hipW: .85, drop: .5 },
+        { kind: 'leg', at: .14, segs: [.22, .2, .1, .08], r: [.095, .085, .075, .07, .06], stance: 'sprawl', yaw: 122, foot: 'pad', claws: .03, hipW: .85, drop: .5 },
+      ],
+    },
+    skin: { surface: 'scales', pattern: 'patches', base: '#77733f', belly: '#c9b676', pat: '#3f3d24', keratin: '#5a4f2a', eye: '#20180c', gloss: .3 },
+    motion: { gait: 'crawl', pace: .12 },
+  },
+};
+for (const k in DESIGNS) { LEX[k] = { design: k }; CH.presets.push(k); }
+// Register a new design under a name: it becomes a bestiary entry and a word the prompt reader knows.
+// Built-in names are never replaced: a designed "emperor scorpion" is filed beside the built-in scorpion, not over it.
+CH.locked = new Set(Object.keys(LEX));
+CH.learn = function (name, design) {
+  const w = String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean); if (!w.length) return null;
+  CH.vetDesign(design); let key = w[w.length - 1]; if (CH.locked.has(key)) key = w.join(''); if (CH.locked.has(key)) key += '2';
+  DESIGNS[key] = design; LEX[key] = { design: key }; if (!CH.presets.includes(key)) CH.presets.push(key);
+  return key;
+};
+
+// ───────────────────────── asking a language model for a design ─────────────────────────
+const GRAMMAR = `HOW A CREATURE IS DESCRIBED
+Lengths are in units of the torso's length (torso.len is normally 1). body.scale is metres per unit, so it sets real size. Axes: x forward, y up, z out to the side. Angles are degrees. Everything is listed once and mirrored left/right.
+The spine runs tail <- torso -> upper (optional) -> neck -> head. Leave a part out if the animal has none (no tail, no neck).
+"r" is always a radius profile along the part, half-widths from its start to its end (2 to 6 numbers). "asp" is height/width (1 round, below 1 flattened, above 1 deep and narrow).
+
+body.torso {len, segs (bones, 2-20), r (rear -> front), asp, pitch (0 horizontal, 40 kangaroo, 85 upright like a human), breath 0-1}
+body.upper {len, segs, pitch, r (base -> top), asp}: a second trunk section rising from the front of the torso: a centaur's human torso, a mantis' long raised prothorax. Limbs with region "upper" grow from it.
+body.neck {len, segs, pitch (angle above horizontal the neck points), pitch0 (same at its base), curve, r, asp}
+body.head {len, r, asp, pitch (negative = nose down), taper, jaw (false = no lower jaw),
+  eye {r, fwd (0 back -> 1 front of the head), up, side (0 centre -> 1 on the cheek), look (0 sideways, 1 forward), slit (1 = slit pupil), compound (true = insect or crab eye)},
+  snout {len, r0 (base), r1 (tip), drop, asp, beak (true = keratin beak), hook, nostril}, ear {type point|round|flap, len, w, out}, horn {n 1|2|4, len, r, at, out, back, curl}, tusk {len, r, curl, down, fwd}, crest {from, to, h}}
+body.tail {len, segs, r (base -> tip), asp, pitch (negative droops, positive raised), curl (bend along its length, positive curls up: pitch 40 + curl 180 arches forward over the back like a scorpion), fin {type "v" fish | "h" whale, len, span, notch}, club (radius), sting (length), fur}
+  For insects, spiders and crustaceans the abdomen is the tail and the thorax (where the legs attach) is the torso.
+body.dorsal: list of {type "spines", from, to, n, h, flat (true = plates), pair} | {type "sail", from, to, n, h} | {type "fin", at, len, h, sweep} | {type "shell", from, to, w (width, x body width), h, asp} | {type "hump", at, len, r}, each with region torso|tail|neck
+body.heads (2-5 for many-headed creatures), body.habitat "water" (lives swimming), body.gait "fly" for fliers, "hop" for bipedal hoppers, "sidle" for crabs, "jet" for octopus and squid
+
+body.limbs: a list. Each limb has kind, region (torso by default, or upper | tail | head) and "at", its position along that part: 0 = rear end (hips), 1 = front end (shoulders).
+ leg: a limb the animal WALKS on. {kind "leg", at, segs [thigh, shank, foot, toe], r [5 radii hip -> toe], stance, foot hoof|paw|pad|talon|tip, yaw, ext, hipW (0-1 how far out on the body), drop (0-1 how low on the flank), claws}
+   stance: ungu (hoofed, on tiptoe) | digi (dog, cat, bird: on the toes) | planti (flat-footed: bear, human) | column (elephant) | sprawl (lizard, frog, turtle: thighs out sideways) | arthro (insect, spider, crab: arched out to the side)
+   yaw, for sprawl and arthro only: where the leg points, 0 forward, 90 straight out, 180 backward. ext: how straight the leg is when standing, 0.3 folded tight like a sitting frog, 0.9 nearly straight.
+   The legs decide how high the body is carried: a leg too short to reach the ground is lengthened, so keep front and rear leg lengths consistent with torso.pitch.
+ arm: a limb the animal does NOT walk on: grasping, striking or just carried. {kind "arm", at, segs [3 lengths], r [4 radii], up (shoulder height, -0.5 low to 0.5 high), hipW, dirs, act, tuck, every, claw (pincer length), spines (0-8 teeth along the inner edge), bend, swing}
+   dirs: three [x, y, z] directions, one per segment, giving the pose it is modelled in; without it the arm hangs down. Never fold a joint tighter than about 60 degrees in dirs: model it half open and use tuck (0-1) to carry it folded.
+   act: swing (swings with the stride, like human arms) | hold (carried still) | strike (carried folded, lashes straight out and snaps back every "every" seconds: mantis, mantis shrimp) | reach (slowly reaches and pinches, sides alternating: crab, scorpion, lobster)
+ wing: {kind "wing", at, type feather|membrane, segs [upper arm, forearm, hand], chord, r [4]}
+ tentacle: any flexible chain: octopus arms, trunks, antennae, whiskers, barbels. {kind "tentacle", region, at, off [forward, up, out] (attachment, in body radii), yaw, pitch, n (2-10 segments), len, r0, r1, curl, anim sway|stiff|antenna|trunk|arm, side "mid" for a single one on the midline}
+ fin: {kind "fin", at, len, chord, sweep, rise}
+
+skin {surface fur|hide|scales|feathers|chitin|slick|stone, pattern none|stripes|spots|rosettes|patches|bands|speckle|marble|dapple|blotch|diamonds, base, belly, pat (pattern colour), eye, keratin (claws, horns, shells, beaks): "#rrggbb", gloss 0-1, furLen 0-1, counter 0-1 (how far the belly colour comes up the flanks), scale (pattern size, 1 normal), glow 0-1 with glowC}
+motion {gait, pace 0 (slow) - 1 (fast), cadence (step rate: 1 normal, 0.5 slow deliberate steps), sway, bounce, twist (1 = normal)}
+  gait must suit the walking legs: one pair -> walk | run | hop; two pairs -> walk | amble | pace | trot | gallop | bound | pronk | crawl (crawl = the sprawling walk of lizards, turtles and slow insects; bound = frogs, rabbits); three or more pairs -> tripod | wave | sidle; no legs -> swim | slither; wings -> fly; or "auto".`;
+const exampleOf = k => { const b = BASES[k]; return JSON.stringify(DESIGNS[k] ? CH.vetDesign(DESIGNS[k]) : Object.assign(CH.vetDesign({ name: k, latin: b.latin, body: b.body, skin: b.skin, motion: b.motion }), { like: k, notes: undefined })); };
+CH.designPrompt = function (text, prev, problems) {
+  const names = Object.keys(BASES).join(', ');
+  let p = `You are a comparative anatomist designing a creature for a procedural 3D engine. The engine builds a rigged, skinned, animated animal from one JSON object. Design the creature described at the end FROM SCRATCH so that it is recognisable: the right body regions, the right number of limbs with the right jobs, its real posture and proportions, its covering and colours, and the way it really moves. For an imaginary creature, design a plausible animal. Do not approximate with a different animal.
+
+Think first, silently: what are its body regions? How many limbs, and which does it walk on, which does it grasp, strike or fly with? How is the body carried? What makes its silhouette unmistakable? How does it move?
+
+Reply with ONE JSON object and nothing else:
+{"name": common name, "latin": ["Genus", "species"], "like": the nearest of [${names}], "notes": one or two sentences on the anatomy and movement you modelled, "body": {...}, "skin": {...}, "motion": {...}}
+
+${GRAMMAR}
+
+EXAMPLES (complete, valid designs)
+${['mantis', 'raptor', 'horse', 'eagle', 'turtle', 'shark'].map(exampleOf).join('\n')}
+
+DESCRIPTION: ${JSON.stringify(String(text).slice(0, 600))}`;
+  if (prev) p += `\n\nYOUR PREVIOUS DESIGN:\n${JSON.stringify(prev)}\n\nTHE ENGINE BUILT IT AND REPORTED:\n- ${problems.join('\n- ')}\n\nReturn the complete corrected JSON object.`;
+  return p;
+};
+// pull the JSON object out of a reply
+CH.readDesign = function (txt) {
+  txt = String(txt || ''); const a = txt.indexOf('{'), b = txt.lastIndexOf('}'); if (a < 0 || b <= a) throw new Error('The reply contained no JSON object.');
+  let o; try { o = JSON.parse(txt.slice(a, b + 1)); } catch (e) { throw new Error('The reply was not valid JSON (' + e.message.slice(0, 80) + ').'); }
+  if (o && o.design && !o.body) o = o.design; CH.vetDesign(o); return o;
+};
+// build a design as far as its skeleton and gait, and say in words what the engine made of it
+CH.checkDesign = function (d) {
+  const out = { ok: false, problems: [], facts: [] };
+  try {
+    const v = CH.vetDesign(d), rig = CH.buildRig(clone(v.body)), sc = rig.scale, legs = rig.limbs.filter(l => l.kind === 'leg'), gaits = CH.gaitsFor(rig);
+    const want = (d.body.limbs || []).filter(l => l && l.kind === 'leg'), lost = (Array.isArray(d.body.limbs) ? d.body.limbs.length : 0) - v.body.limbs.length;
+    if (lost > 0) out.problems.push(lost + ' limb(s) were dropped because they were incomplete (a leg needs segs[4] and r[5]; an arm or wing needs segs[3] and r[4]; a tentacle needs len and r0; a limb on region "upper", "tail" or "head" needs that part to exist).');
+    for (const l of legs) { if (l.side < 0) continue; const o = want.find(q => Math.abs((q.at || 0) - l.spec.at) < 1e-6); if (!o || !o.segs) continue; const k = (l.spec.segs[0] + l.spec.segs[1]) / (+o.segs[0] + +o.segs[1]); if (k > 1.3) out.problems.push(`The legs at ${o.at} were too short to reach the ground and had to be lengthened ${k.toFixed(1)}x. The body is carried higher there than those legs allow: lengthen them, shorten the other legs, lower their ext, or change torso.pitch.`); }
+    const M = CH.makeMotion(rig, Object.assign({}, v.motion)), g = v.motion.gait;
+    if (g && g !== 'auto' && !gaits.includes(g)) out.problems.push(`Gait "${g}" is not possible for this body (${rig.stations.length} pair(s) of walking legs). Possible: ${gaits.filter(x => x !== 'idle' && x !== 'contort').join(', ')}.`);
+    let x0 = 1e9, x1 = -1e9, y1 = -1e9; for (const b of rig.bones) for (const q of [b.head, b.tail]) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+    const L = (x1 - x0) * sc, H = y1 * sc, f = x => x >= 1 ? x.toFixed(1) + ' m' : x >= .01 ? (x * 100).toFixed(0) + ' cm' : (x * 1000).toFixed(1) + ' mm';
+    out.facts.push(`${f(L)} long, ${f(H)} tall`, `${legs.length} walking legs, ${rig.limbs.filter(l => l.kind === 'arm').length} arms, ${rig.limbs.filter(l => l.kind === 'wing').length} wings`, `${M.name}${M.v ? ' at ' + (M.v * sc >= .1 ? (M.v * sc).toFixed(2) + ' m/s' : (M.v * sc * 100).toFixed(1) + ' cm/s') : ''}`);
+    out.ok = true; out.rig = rig; out.design = v;
+  } catch (e) { out.problems.unshift('It could not be built: ' + (e && e.message || e)); }
+  return out;
+};

@@ -539,7 +539,7 @@ CH.buildRig = function (body) {
     const rows = ey.rows || [[ey.fwd ?? .6, ey.up ?? .3, ey.side ?? .85, ey.r]];
     for (const [f, u, s, r] of rows) for (const sd of (s === 0 ? [0] : [-1, 1])) {
       const c = at3(H.len * f, rY * u, sd * H.r * s); cap(hb, c, c, r, r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sHead(f * H.len / Lhead) });
-      eyes.push({ c, r: r * 1.04, dir: norm(add(add(mul(side, sd), mul(hd, ey.look ?? .45)), mul(up, .12))), bone: hb });
+      eyes.push({ c, r: r * 1.04, dir: norm(add(add(mul(side, sd), mul(hd, ey.look ?? .45)), mul(up, .12))), bone: hb, slit: ey.compound ? 2 : ey.slit ? 1 : 0 });
     }
     const er = H.ear;
     if (er) for (const sd of [-1, 1]) {
@@ -594,14 +594,18 @@ CH.buildRig = function (body) {
   for (const D of body.dorsal || []) {
     const onTail = D.region === 'tail', onNeck = D.region === 'neck';
     const chain = onTail ? spine.tail : onNeck ? spine.necks[0].bones : spine.torso, nC = chain.length;
-    const ptAt = f => { const g = clamp(f, 0, .9999) * nC, i = Math.floor(g), b = bones[chain[i]]; const d = norm(sub(b.tail, b.head)), u = upRef(d); const uu = onTail ? i / nC + (g - i) / nC : f; const rr = onTail ? prof(TL.r, uu) * prof(TL.asp ?? 1, uu) : onNeck ? prof(N.r, f) * prof(N.asp ?? 1, f) : rT(f) * aT(f); return { p: madd(mix3(b.head, b.tail, g - i), u, rr * .85), u, d, b: chain[i], s: onTail ? sTail(f) : onNeck ? sNeck(f) : sTor(f) }; };
+    const ptAt = f => { const g = clamp(f, 0, .9999) * nC, i = Math.floor(g), b = bones[chain[i]]; const d = norm(sub(b.tail, b.head)), u = upRef(d); const uu = onTail ? i / nC + (g - i) / nC : f; const rr = onTail ? prof(TL.r, uu) * prof(TL.asp ?? 1, uu) : onNeck ? prof(N.r, f) * prof(N.asp ?? 1, f) : rT(f) * aT(f); return { p: madd(mix3(b.head, b.tail, g - i), u, rr * .85), u, d, r: rr, w: onTail ? prof(TL.r, uu) : onNeck ? prof(N.r, f) : rT(f), ax: mix3(b.head, b.tail, g - i), b: chain[i], s: onTail ? sTail(f) : onNeck ? sNeck(f) : sTor(f) }; };
     if (D.type === 'fin') { const a = ptAt(D.at + D.len / T.len / 2), b = ptAt(D.at - D.len / T.len / 2), c = ptAt(D.at); tri([a.b, b.b, c.b], a.p, b.p, add(madd(c.p, c.u, D.h), mul(c.d, -(D.sweep ?? .5) * D.h)), .028, .02, D.th ?? .014, { part: part(), reg: 7, s: c.s, mat: 3, flow: c.u }); }
     else if (D.type === 'sail') { const n = D.n || 6, pS = part(); for (let i = 0; i < n; i++) { const a = ptAt(lerp(D.from, D.to, i / n)), b = ptAt(lerp(D.from, D.to, (i + 1) / n)), hA = D.h * Math.sin(Math.PI * (i + .15) / (n + .3)), hB = D.h * Math.sin(Math.PI * (i + 1.15) / (n + .3)), th = D.th ?? .016; const ta = madd(a.p, a.u, hA), tb = madd(b.p, b.u, hB); tri([a.b, b.b, a.b], a.p, b.p, ta, th * 1.5, th * 1.5, th, { part: pS, reg: 7, s: a.s, mat: 3, flow: a.u }); tri([b.b, b.b, a.b], b.p, tb, ta, th * 1.5, th, th, { part: pS, reg: 7, s: b.s, mat: 3, flow: a.u }); } }
     else if (D.type === 'spines') { const n = D.n || 8; for (let i = 0; i < n; i++) { const f = lerp(D.from, D.to, (i + .5) / n), a = ptAt(f), hh = D.h * (D.even ? 1 : .45 + .55 * Math.sin(Math.PI * (i + .5) / n)); for (const sd of (D.pair ? [-1, 1] : [0])) { const dd = norm(add(add(a.u, mul(a.d, -(D.back ?? .35))), [0, 0, sd * (D.out ?? .5)])); cap(a.b, madd(a.p, a.u, -hh * .15), madd(a.p, dd, hh), D.r ?? hh * .28, (D.r ?? hh * .28) * (D.flat ? .5 : .15), { asp: D.flat ? 2.6 : 1, u: a.d, part: part(), k: .5, mat: 1, fur: 0, reg: 9, s: a.s }); } } }
+    else if (D.type === 'shell') { // a carapace: a flattened keratin dome that rides on the spine and swallows the back
+      const n = Math.max(2, D.n || 4), pS = part(), f0 = D.from ?? .04, f1 = D.to ?? .96, w = D.w ?? 1.22, lift = D.h ?? .15;
+      for (let i = 0; i < n; i++) { const a = ptAt(lerp(f0, f1, i / n)), b = ptAt(lerp(f0, f1, (i + 1) / n)), k0 = .5 + .5 * Math.sin(Math.PI * i / n), k1 = .5 + .5 * Math.sin(Math.PI * (i + 1) / n);
+        cap(a.b, madd(a.ax, a.u, lift * a.w), madd(b.ax, b.u, lift * b.w), a.w * w * k0, b.w * w * k1, { asp: D.asp ?? .8, u: a.u, part: pS, k: .4, mat: 1, fur: 0, reg: 9, s: a.s }); } }
     else if (D.type === 'hump') { const a = ptAt(D.at); cap(a.b, madd(a.p, a.d, -D.len / 2), madd(a.p, a.d, D.len / 2), D.r, D.r, { asp: D.asp ?? 1, part: part(), reg: 0, s: a.s, fur: D.fur ?? 1, mane: D.mane || 0 }); }
     else if (D.type === 'shell') { const a = ptAt(.5), c = torsoPt(.5); cap(a.b, madd(c, a.d, -D.len / 2 + D.r * .2), madd(c, a.d, D.len / 2 - D.r * .2), D.r, D.r, { asp: D.asp ?? .55, part: part(), k: .5, mat: 1, fur: 0, reg: 9, s: a.s }); }
   }
-  for (const e of body.eyes || []) for (const sd of (e.side === 0 ? [0] : [-1, 1])) { const p = torsoPt(e.at), u = torsoUp(e.at), c = add(madd(p, u, rT(e.at) * aT(e.at) * e.up), [0, 0, sd * rT(e.at) * e.side]); cap(torsoBone(e.at), c, c, e.r, e.r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sTor(e.at) }); eyes.push({ c, r: e.r * 1.04, dir: norm([e.look ?? 0, .2, sd || .0]), bone: torsoBone(e.at), slit: e.slit }); }
+  for (const e of body.eyes || []) for (const sd of (e.side === 0 ? [0] : [-1, 1])) { const p = torsoPt(e.at), u = torsoUp(e.at), c = add(madd(p, u, rT(e.at) * aT(e.at) * e.up), [0, 0, sd * rT(e.at) * e.side]); cap(torsoBone(e.at), c, c, e.r, e.r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sTor(e.at) }); eyes.push({ c, r: e.r * 1.04, dir: norm([e.look ?? 0, .2, sd || .0]), bone: torsoBone(e.at), slit: e.compound ? 2 : e.slit ? 1 : 0 }); }
   // 3. limbs
   const stations = stn.map(s => ({ at: s.at, x: torsoPt(s.at)[0], bone: torsoBone(s.at), legs: [] }));
   for (let L of LS) {
@@ -649,6 +653,10 @@ CH.buildRig = function (body) {
         const dirs = L.dirs ? L.dirs.map(q => norm([q[0], q[1], q[2] * sd])) : [norm([L.fwd ?? .06, -1, sd * (L.out ?? .25)]), norm([.28, -1, sd * .1]), norm([.3, -1, sd * .05])], bs = [], pA = part(); let c = sh, acc = 0; const tot = L.segs[0] + L.segs[1] + L.segs[2];
         for (let i = 0; i < 3; i++) { const nx = madd(c, dirs[i], L.segs[i]), b = bone('arm' + idx + '_' + i, i ? bs[i - 1] : ab, c, nx, 'arm'); bs.push(b); const t0 = acc / tot; acc += L.segs[i]; cap(b, c, nx, L.r[i] * (i === 2 ? 1.25 : 1), L.r[i + 1] * (i === 2 ? 1.1 : 1), { asp: i === 2 ? .55 : 1, u: [1, 0, 0], part: pA, reg: 5, s: sS, tA: t0, tB: acc / tot, fur: L.fur ?? .7, flex: i < 2 ? .8 : 0 }); c = nx; }
         if (L.claw) { const b = bs[2], pp = part(); for (const q of [-1, 1]) { const dd = norm(add(dirs[2], [q * .5, 0, 0])); cap(b, madd(c, dirs[2], -L.segs[2] * .3), madd(c, dd, L.claw), L.r[3] * .9, L.r[3] * .15, { part: pp, mat: 1, fur: 0, k: .6, reg: 9, s: sS, tA: 1, tB: 1, asp: .7 }); } }
+        if (L.spines) { // raptorial teeth along the inner edges of the two outer segments, pointing into the fold
+          const pS = part(), jt = [sh, madd(sh, dirs[0], L.segs[0])]; jt.push(madd(jt[1], dirs[1], L.segs[1]), madd(madd(jt[1], dirs[1], L.segs[1]), dirs[2], L.segs[2]));
+          for (const i of [1, 2]) { const d = dirs[i], o = i === 1 ? dirs[2] : mul(dirs[1], -1); let q = sub(o, mul(d, dot(o, d))); q = vlen(q) > .05 ? norm(q) : upRef(d); const rr = lerp(L.r[i], L.r[i + 1], .5), nS = L.spines;
+            for (let j = 0; j < nS; j++) { const a = mix3(jt[i], jt[i + 1], .34 + .6 * (j + .5) / nS); cap(bs[i], madd(a, q, rr * .5), madd(a, norm(add(q, mul(d, i === 1 ? .35 : -.35))), rr * (i === 1 ? 2.1 : 1.7)), rr * .34, rr * .08, { part: pS, k: .35, mat: 1, fur: 0, reg: 9, s: sS, tA: 1, tB: 1 }); } } }
         limbs.push({ kind: 'arm', side, spec: L, attach: ab, bones: bs });
       } else if (L.kind === 'wing') {
         const S = add(add(sp, mul(up, (L.up ?? .55) * rH)), mul(zs, (L.hipW ?? .75) * rW));
@@ -917,6 +925,23 @@ CH.makeMotion = function (rig, mo) {
   }
   function poseArm(l, ph, t) {
     const A = D[l.attach], lg = legs.find(q => q.side === l.side) || legs[0]; let sw = 0;
+    const act = l.spec.act || 'swing';
+    if (act !== 'swing') {
+      // Limbs that are held rather than swung: a mantis' forelegs, a scorpion's pincers, a theropod's small arms.
+      // They ride the body and act on their own clock. A strike straightens the folded limb forward, grips, and folds back.
+      if (!l.th) l.th = l.bones.map(b => { const d = sub(rig.bones[b].tail, rig.bones[b].head); return Math.atan2(d[1], Math.hypot(d[0], d[2]) * (d[0] < 0 ? -1 : 1)); });
+      const T = l.spec.every || (act === 'reach' ? 4 : 5), tau = M.mode === 'contort' ? frac(ph) * T : (((t + (act === 'reach' && l.side < 0 ? T / 2 : 0)) % T) + T) % T, wrap = x => x - TAU * Math.round(x / TAU);
+      let k = 0, grip = 0, aim = [.2, -.08, -.42];
+      if (act === 'strike') { k = tau < .12 ? sstep(0, .12, tau) : tau < .32 ? 1 : 1 - sstep(.32, 1, tau); grip = sstep(.14, .26, tau) * (1 - sstep(.32, 1, tau)); k -= .1 * sstep(T - .5, T - .1, tau) * (1 - sstep(T - .1, T, tau)); }
+      else if (act === 'reach') { k = .55 * Math.pow(.5 - .5 * Math.cos(TAU * Math.min(1, tau / 2.2)), 2); grip = sstep(.9, 1.3, tau) * (1 - sstep(1.3, 2.2, tau)); aim = [.05, -.3, -.6]; }
+      const d0 = wrap(aim[0] - l.th[0]), d1 = wrap(aim[1] - l.th[1]), d2 = wrap(aim[2] - l.th[2]);
+      const idle = mo.alive ? .035 * Math.sin(t * 1.1 + l.side) : 0, bob = M.mode === 'gait' && lg ? -.05 * legState(frac(ph + lg.off), M.beta).fx : 0;
+      D[l.bones[0]] = m3mul(A, m3mul(RZ(d0 * k + idle + bob), RX(l.side * (l.spec.lift ?? 0) * (1 - k))));
+      D[l.bones[1]] = m3mul(D[l.bones[0]], RZ((d1 - d0) * k - idle * .6));
+      const f2 = wrap(l.th[2] - l.th[1]), tuck = (l.spec.tuck || 0) * ((f2 < 0 ? -1 : 1) * 2.95 - f2) * (1 - Math.min(1, Math.max(k, 0) * 1.6));   // modelled open, carried folded
+      D[l.bones[2]] = m3mul(D[l.bones[1]], RZ((d2 - d1) * k * (1 - .7 * grip) + tuck + (act === 'reach' ? -.5 * grip : 0)));
+      l.bones.forEach(attach); return;
+    }
     if (M.mode === 'gait' && lg) sw = -legState(frac(ph + lg.off), M.beta).fx * 2;
     if (M.mode === 'contort') sw = 2 * Math.sin(TAU * ph + l.side);
     const amp = .5 * mo.arms * (G.bob < 0 && M.mode === 'gait' ? 1.5 : 1) * (l.spec.swing ?? 1), run = M.mode === 'gait' && G.bob < 0 ? .9 : 0;
@@ -1643,13 +1668,86 @@ CH.spliceBodies = function (A, B, picks) {
   if (o.limbs.some(l => l.kind === 'leg')) { delete o.float; if (o.habitat === 'water') o.habitat = 'both'; }
   return o;
 };
+// ───────────────────────── designer grammar ─────────────────────────
+// A whole creature as plain data: body plan, skin and motion, with nothing inherited from a built-in animal.
+// This is what Ask Claude returns, so every value is checked: unknown keys are dropped and numbers are clamped.
+const vN = (lo, hi, int) => ['n', lo, hi, int], vA = (lo, hi, n0, n1) => ['a', lo, hi, n0, n1], vNA = (lo, hi, n0, n1) => ['na', lo, hi, n0, n1], vE = (...v) => ['e', v], vB = ['b'], vO = f => ['o', f], vL = (item, max) => ['l', item, max], vHex = ['h'], v3 = vA(-1.5, 1.5, 3, 3);
+const vet = (v, s) => {
+  if (v == null) return undefined; const t = s[0];
+  if (t === 'n') { if (typeof v === 'boolean') v = v ? 1 : 0; v = +v; if (!isFinite(v)) return undefined; v = clamp(v, s[1], s[2]); return s[3] ? Math.round(v) : +v.toFixed(4); }
+  if (t === 'b') return !!v;
+  if (t === 'e') return s[1].includes(v) ? v : undefined;
+  if (t === 'h') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined;
+  if (t === 'a') { if (!Array.isArray(v)) return undefined; const o = v.map(Number).filter(isFinite).map(x => +clamp(x, s[1], s[2]).toFixed(4)); return o.length < s[3] ? undefined : o.slice(0, s[4]); }
+  if (t === 'na') return Array.isArray(v) ? vet(v, ['a', s[1], s[2], s[3], s[4]]) : vet(v, ['n', s[1], s[2]]);
+  if (t === 'o') { if (typeof v !== 'object' || Array.isArray(v)) return undefined; const o = {}; for (const k in s[1]) { const x = vet(v[k], s[1][k]); if (x !== undefined) o[k] = x; } return o; }
+  if (t === 'l') return Array.isArray(v) ? v.slice(0, s[2]).map(x => vet(x, s[1])).filter(x => x !== undefined) : undefined;
+};
+const LIMB_COMMON = { region: vE('torso', 'upper', 'tail', 'head'), at: vN(0, 1.5), side: vE('pair', 'mid'), hipW: vN(0, 1.3), fur: vN(0, 3) };
+const LIMB_S = {
+  leg: { segs: vA(.03, 3, 4, 4), r: vA(.008, .5, 5, 5), stance: vE('ungu', 'digi', 'planti', 'column', 'sprawl', 'arthro'), foot: vE('hoof', 'paw', 'pad', 'talon', 'tip'), yaw: vN(0, 180), drop: vN(-.2, 1), a: vN(5, 89), sprawl: vN(0, 1.4), claws: vN(0, .15), homeX: vN(-.5, .5), splay: vN(-.5, .5), pole: vE('fwd', 'back', 'up'), ext: vN(.3, .95) },
+  arm: { segs: vA(.03, 2.5, 3, 3), r: vA(.008, .4, 4, 4), dirs: vL(v3, 3), claw: vN(0, .6), bend: vN(-.5, 2), swing: vN(0, 1.5), lift: vN(-1, 1), up: vN(-1, 1), out: vN(-.5, 1.5), fwd: vN(-1, 1), act: vE('swing', 'hold', 'strike', 'reach'), every: vN(.8, 20), tuck: vN(0, 1), spines: vN(0, 8, 1), asp: vN(.4, 1.5) },
+  wing: { type: vE('feather', 'membrane'), segs: vA(.1, 3, 3, 3), chord: vN(.1, 1.5), r: vA(.005, .2, 4, 4), up: vN(0, 1) },
+  tentacle: { off: v3, yaw: vN(-180, 180), pitch: vN(-90, 90), dir: v3, n: vN(2, 10, 1), len: vN(.05, 3), r0: vN(.008, .3), r1: vN(.004, .2), curl: vN(-180, 180), curlAmp: vN(0, .5), anim: vE('sway', 'stiff', 'antenna', 'trunk', 'arm'), mat: vN(0, 1, 1), k: vN(.3, 1.5), open: vN(0, 1) },
+  fin: { len: vN(.05, 1), chord: vN(.05, .6), sweep: vN(0, 1.2), rise: vN(-1, .5), th: vN(.005, .04), up: vN(-1, 1) },
+};
+const BODY_S = vO({
+  scale: vN(.0004, 40), flesh: vN(.15, .5), float: vN(0, 3), habitat: vE('water'), gait: vE('fly', 'sidle', 'jet', 'hop'), flapAmp: vN(10, 70), flyLevel: vN(0, 1.5), tailLag: vN(0, .6), tailWhip: vN(0, 3), radial: vB, jet: vB, heads: vN(1, 5, 1), headFan: vN(0, 80),
+  swim: vO({ amp: vN(.05, .8), c0: vN(0, .3), n: vN(.3, 2), p: vN(1, 4), plane: vE('v') }),
+  torso: vO({ len: vN(.4, 8), segs: vN(2, 20, 1), r: vA(.03, 1.2, 2, 6), asp: vNA(.25, 2, 2, 6), pitch: vN(-20, 90), arch: vN(-15, 15), breath: vN(0, 1), fur: vN(0, 3.5), mane: vN(0, 5) }),
+  upper: vO({ len: vN(.1, 3), segs: vN(1, 6, 1), pitch: vN(0, 90), r: vA(.03, 1, 2, 6), asp: vNA(.25, 2, 2, 6), fur: vN(0, 3) }),
+  neck: vO({ len: vN(.02, 3), segs: vN(1, 8, 1), pitch: vN(-30, 90), pitch0: vN(-30, 90), curve: vN(-30, 30), r: vA(.02, .6, 2, 4), asp: vNA(.4, 2, 2, 4), fur: vN(0, 3), mane: vN(0, 5) }),
+  head: vO({ len: vN(.02, 1.2), r: vN(.02, .8), asp: vN(.4, 1.6), pitch: vN(-80, 30), taper: vN(.5, 1.2), jaw: vB, fur: vN(0, 3), none: vB,
+    eye: vO({ r: vN(.005, .25), fwd: vN(0, 1.1), up: vN(-.5, 1), side: vN(0, 1.1), look: vN(-1, 3), slit: vN(0, 1, 1), compound: vB }),
+    snout: vO({ len: vN(.02, 1.2), r0: vN(.02, .5), r1: vN(.01, .4), drop: vN(-.3, .8), asp: vN(.3, 1.6), beak: vB, hook: vN(0, .3), gape: vN(0, .8), mouth: vN(.2, 1.5), nostril: vB }),
+    ear: vO({ type: vE('point', 'round', 'flap'), len: vN(.02, .8), w: vN(.02, .6), out: vN(0, 1.2), at: vN(0, 1), th: vN(.005, .06) }),
+    horn: vO({ n: vN(1, 4, 1), len: vN(.03, 1.2), r: vN(.008, .08), at: vN(0, 1), out: vN(0, 1), back: vN(-.5, 1.5), curl: vN(-90, 90) }),
+    tusk: vO({ len: vN(.05, 1), r: vN(.01, .08), at: vN(.3, 1), down: vN(0, 1), fwd: vN(0, 1), curl: vN(-60, 60) }),
+    crest: vO({ from: vN(0, 1), to: vN(0, 1.2), h: vN(.02, .6) }) }),
+  tail: vO({ len: vN(.05, 4), segs: vN(1, 14, 1), pitch: vN(-90, 90), curl: vN(-220, 220), up: vN(-.5, .5), r: vA(.008, .8, 2, 4), asp: vNA(.1, 2, 2, 4), fur: vN(0, 3.5), tuft: vN(0, 3), k: vN(.3, 1.5), club: vN(.03, .5), sting: vN(.05, .8),
+    fin: vO({ type: vE('h', 'v'), len: vN(.05, .6), span: vN(.05, .8), notch: vN(0, .8), low: vN(0, 1) }) }),
+  dorsal: vL(vO({ type: vE('spines', 'fin', 'sail', 'shell', 'hump'), flat: vB, pair: vB, even: vB, back: vN(-1, 1.5), out: vN(0, 1.5), r: vN(.01, .6), asp: vN(.3, 2), region: vE('torso', 'tail', 'neck'), from: vN(0, 1), to: vN(0, 1), at: vN(0, 1), h: vN(.02, 2.5), len: vN(.05, .8), n: vN(1, 16, 1), sweep: vN(0, 1), w: vN(.3, 1.6) }), 6),
+  eyes: vL(vO({ at: vN(0, 1), r: vN(.01, .2), side: vN(0, 1), up: vN(-1, 1.1), look: vN(-1, 1), slit: vN(0, 1, 1), compound: vB }), 8),
+});
+const SKIN_S = vO({ surface: vE('fur', 'hide', 'scales', 'feathers', 'chitin', 'slick', 'stone'), pattern: vE('none', 'stripes', 'spots', 'rosettes', 'patches', 'bands', 'speckle', 'marble', 'dapple', 'blotch', 'diamonds'),
+  base: vHex, belly: vHex, pat: vHex, pat2: vHex, eye: vHex, keratin: vHex, glowC: vHex, head: vHex, tailC: vHex, bare: vHex,
+  glow: vN(0, 1), pulse: vN(0, 1), irid: vN(0, 1), gloss: vN(0, 1), counter: vN(0, 1), sharp: vN(0, 1), points: vN(0, 1), furLen: vN(0, 1), wrinkle: vN(0, 1), bump: vN(0, 1.5), scale: vN(.3, 4), contrast: vN(0, 1.5), warp: vN(0, 2), limbOnly: vN(0, 1), tailRings: vN(0, 1) });
+const MOTION_S = vO({ gait: vE('auto', 'walk', 'amble', 'pace', 'trot', 'gallop', 'bound', 'pronk', 'crawl', 'run', 'hop', 'tripod', 'wave', 'sidle', 'ring', 'fly', 'swim', 'slither', 'jet'), pace: vN(0, 1), arms: vN(0, 2), bounce: vN(0, 3), sway: vN(0, 3), twist: vN(0, 3), flex: vN(0, 3), lift: vN(0, 3), cadence: vN(.3, 3), tail: vN(0, 3), nod: vN(0, 3), headBob: vN(0, 1) });
+const word = (v, n, re) => typeof v === 'string' ? v.replace(re, '').trim().slice(0, n) : '';
+CH.vetDesign = function (d) {
+  if (!d || typeof d !== 'object') throw new Error('The design is not an object.');
+  const body = vet(d.body, BODY_S); if (!body || !body.torso || !body.torso.r) throw new Error('The design has no body.torso with a radius profile r.');
+  if (!body.torso.len) body.torso.len = 1; if (!body.torso.segs) body.torso.segs = 3; if (!body.scale) body.scale = .3;
+  if (body.head && !body.head.none) { if (!body.head.len) body.head.len = .3; if (!body.head.r) body.head.r = .2; }
+  for (const k of ['upper', 'neck', 'tail']) if (body[k] && !(body[k].len && body[k].r)) delete body[k];
+  if (body.neck && !body.neck.segs) body.neck.segs = 2; if (body.tail && !body.tail.segs) body.tail.segs = 4; if (body.upper && !body.upper.segs) body.upper.segs = 2;
+  if (body.dorsal) body.dorsal = body.dorsal.filter(q => q.type && q.h);
+  const limbs = [];
+  for (const l of Array.isArray(d.body.limbs) ? d.body.limbs.slice(0, 40) : []) {
+    const S = l && LIMB_S[l.kind]; if (!S) continue; const o = vet(l, vO(Object.assign({}, LIMB_COMMON, S))); o.kind = l.kind;
+    if (o.region === 'torso') delete o.region; if (o.region && !body[o.region]) continue;
+    if ((o.kind === 'leg' || o.kind === 'arm' || o.kind === 'wing') && !(o.segs && o.r)) continue;
+    if (o.kind === 'tentacle' && !(o.len && o.r0)) continue; if (o.kind === 'tentacle' && !o.r1) o.r1 = o.r0 * .5; if (o.kind === 'fin' && !(o.len && o.chord)) continue;
+    if (o.kind === 'leg' && !o.stance) o.stance = 'digi'; if (o.kind === 'leg' && !o.foot) o.foot = 'paw'; if (o.dirs && o.dirs.length !== 3) delete o.dirs;
+    if (o.dirs) { // segments that touch in the modelled pose would be skinned as one lump: keep every joint at least 55 degrees open (tuck folds it tighter in motion)
+      o.dirs = o.dirs.map(q => vlen(q) > .05 ? norm(q) : [0, -1, 0]);
+      for (let i = 0; i < 2; i++) for (let n = 0; n < 40 && dot(o.dirs[i], o.dirs[i + 1]) < -.57; n++) o.dirs[i + 1] = norm(madd(o.dirs[i + 1], o.dirs[i], .08).map((x, j) => x + (j === 0 ? .02 : 0)));
+      o.dirs = o.dirs.map(q => q.map(x => +x.toFixed(3))); }
+    limbs.push(o);
+  }
+  body.limbs = limbs;
+  const skin = vet(d.skin, SKIN_S) || {}; if (!skin.surface) skin.surface = 'hide'; if (!skin.pattern) skin.pattern = 'none'; if (!skin.base) skin.base = '#8a7a66';
+  const motion = vet(d.motion, MOTION_S) || {}; if (!motion.gait) motion.gait = 'auto';
+  const latin = Array.isArray(d.latin) ? d.latin.slice(0, 2).map(w => word(w, 24, /[^A-Za-z-]/g)).filter(Boolean) : [];
+  return { name: word(d.name, 40, /[^A-Za-z0-9 '-]/g) || 'creature', latin: latin.length === 2 ? latin : null, like: typeof d.like === 'string' && BASES[d.like] ? d.like : null, notes: word(d.notes, 400, /[<>]/g), body, skin, motion };
+};
 CH.resolve = function (spec) {
-  spec = spec || {}; let body, skin, motion, baseName, rootName;
+  spec = spec || {}; let body, skin, motion, baseName, rootName, dz = null;
   const sub = n => CH.resolve(typeof n === 'string' ? (LEX[n] ? Object.assign({ base: n }, {}) : { base: 'horse' }) : n);
   const lex = spec.base && LEX[spec.base] && LEX[spec.base] !== spec ? LEX[spec.base] : null;
-  if (lex && (lex.splice || lex.base !== spec.base || lex.body || lex.skin || lex.skinP || lex.mods || lex.add || lex.centaur || lex.naga || lex.motion)) {
+  if (lex && (lex.design || lex.splice || lex.base !== spec.base || lex.body || lex.skin || lex.skinP || lex.mods || lex.add || lex.centaur || lex.naga || lex.motion)) {
     // a named creature is itself a spec; layer the caller's spec over it
-    const m = { base: lex.base, splice: lex.splice, picks: lex.picks, grafts: spec.grafts, body: lex.body, centaur: lex.centaur || spec.centaur, naga: lex.naga, latin: spec.latin || lex.latin, skinDonor: spec.skinDonor || (typeof lex.skin === 'string' ? lex.skin : undefined), skinP: Object.assign({}, spec.skinDonor ? null : lex.skinP, spec.skinP), _user: spec._user || { add: spec.add || {}, mods: spec.mods || {}, skin: !!(spec.skinDonor || (spec.skinP && (spec.skinP.pattern || spec.skinP.base || spec.skinP.surface || spec.skinP.glow))) }, mods: Object.assign({}, lex.mods), add: Object.assign({}, lex.add, spec.add), motion: Object.assign({}, lex.motion, spec.motion), motionDonor: spec.motionDonor, bodyP: spec.bodyP, _name: spec.base };
+    const m = { base: lex.base, design: lex.design, splice: lex.splice, picks: lex.picks, grafts: spec.grafts, body: lex.body, centaur: lex.centaur || spec.centaur, naga: lex.naga, latin: spec.latin || lex.latin, skinDonor: spec.skinDonor || (typeof lex.skin === 'string' ? lex.skin : undefined), skinP: Object.assign({}, spec.skinDonor ? null : lex.skinP, spec.skinP), _user: spec._user || { add: spec.add || {}, mods: spec.mods || {}, skin: !!(spec.skinDonor || (spec.skinP && (spec.skinP.pattern || spec.skinP.base || spec.skinP.surface || spec.skinP.glow))) }, mods: Object.assign({}, lex.mods), add: Object.assign({}, lex.add, spec.add), motion: Object.assign({}, lex.motion, spec.motion), motionDonor: spec.motionDonor, bodyP: spec.bodyP, _name: spec.base };
     for (const k in spec.mods || {}) m.mods[k] = (m.mods[k] && k !== 'flesh' ? m.mods[k] : 1) * spec.mods[k];
     if (lex.base === spec.base) { delete m.base; m._root = spec.base; }
     const g = CH.resolve(m); g.spec = spec; return g;
@@ -1659,6 +1757,10 @@ CH.resolve = function (spec) {
     body = CH.spliceBodies(a.body, b.body, picks); baseName = spec._name || (a.name + '–' + b.name); rootName = a.root;
     skin = clone(picks.skin === 'B' ? b.skin : a.skin); motion = clone(picks.motion === 'B' ? b.motion : a.motion); if (picks.motion !== 'A' && picks.motion !== 'B') motion.gait = 'auto';
     if (picks.skinFront === 'B') { skin.surface2 = b.skin.surface; skin.base2 = b.skin.head || b.skin.base; skin.split = 'chest'; }
+  } else if (spec.design) {
+    // a designed creature stands on its own: nothing is inherited from a built-in animal
+    dz = CH.vetDesign(typeof spec.design === 'string' ? (CH.DESIGNS || {})[spec.design] : spec.design);
+    body = dz.body; skin = dz.skin; motion = dz.motion; baseName = spec._name || dz.name; rootName = dz.like || 'horse';
   } else {
     const root = BASES[spec._root || spec.base] ? (spec._root || spec.base) : 'horse', B0 = BASES[root]; baseName = spec._name || root; rootName = root;
     body = clone(B0.body); skin = clone(B0.skin); motion = clone(B0.motion);
@@ -1677,9 +1779,9 @@ CH.resolve = function (spec) {
   if (spec.motionDonor) { const d = CH.resolve({ base: spec.motionDonor }); motion = Object.assign({}, d.motion); }
   Object.assign(motion, spec.motion);
   if (add.wings && spec.motion && !spec.motion.gait && /^(fly)$/.test(motion.gait)) motion.gait = 'auto';
-  const lat = latinName(rootName, spec, body, skin);
+  const lat = latinName(rootName, dz && dz.latin && !spec.latin ? Object.assign({}, spec, { latin: dz.latin }) : spec, body, skin);
   if (spec.splice && !spec.latin) { const a = sub(spec.splice[0]), b = sub(spec.splice[1]); lat[0] = a.latin[0]; lat[1] = b.latin[0].toLowerCase().replace(/(us|a|is|o|on|um|es|e)$/, '') + 'oides'; }
-  return { name: baseName, root: rootName, latin: lat, body, skin, motion, spec };
+  return { name: baseName, root: rootName, latin: lat, body, skin, motion, spec, notes: dz ? dz.notes : '' };
 };
 CH.mutate = function (spec, seed, amt) {
   const r = rng(seed), s = clone(spec), j = (v, a) => (v || 1) * Math.exp((r() - .5) * 2 * a * amt); s.mods = s.mods || {}; s.skinP = s.skinP || {};
@@ -1696,6 +1798,152 @@ CH.presets = ['horse', 'tiger', 'giraffe', 'elephant', 'wolf', 'lizard', 'raptor
 CH.SURFACES = ['fur', 'hide', 'scales', 'feathers', 'chitin', 'slick', 'stone']; CH.PATTERNS = ['none', 'stripes', 'spots', 'rosettes', 'patches', 'bands', 'speckle', 'marble', 'dapple', 'blotch', 'diamonds'];
 
 CH.density = skin => ({ fur: .85, feathers: .42, hide: 1, scales: 1, chitin: .9, slick: 1, stone: 2.4 })[skin.surface] || 1;
+
+// ───────────────────────── designed creatures ─────────────────────────
+// Creatures written in the designer grammar: the same JSON that Ask Claude returns. Each stands on its own;
+// nothing is inherited from a built-in animal. Adding one here adds it to the bestiary and to the prompt reader.
+const DESIGNS = CH.DESIGNS = {
+  mantis: {
+    name: 'praying mantis', latin: ['Mantis', 'religiosa'], like: 'ant',
+    notes: 'Long raised prothorax carrying a triangular head and two folded raptorial forelegs; walks on the four rear legs; long abdomen under folded wings.',
+    body: {
+      scale: .011,
+      torso: { len: 1, segs: 2, r: [.17, .2, .17], asp: .85, pitch: 6, breath: 0 },
+      upper: { len: 1.9, segs: 2, pitch: 36, r: [.15, .11, .1, .13], asp: .78 },
+      neck: { len: .12, segs: 1, pitch: 25, r: [.07, .07] },
+      head: { len: .3, r: .23, asp: .7, pitch: -58, taper: .8, jaw: false, eye: { r: .11, fwd: .5, up: .3, side: .95, look: .6, compound: true } },
+      tail: { len: 3.1, segs: 4, pitch: -4, r: [.18, .3, .25, .07], asp: .72 },
+      dorsal: [{ type: 'shell', region: 'tail', from: 0, to: .9, w: 1.12, h: .3, asp: .42, n: 4 }],   // the folded wing cases lying over the abdomen
+      limbs: [
+        { kind: 'arm', region: 'upper', at: .86, segs: [.85, 1.05, .9], r: [.06, .1, .055, .02], dirs: [[.72, -.68, .18], [.5, .85, .12], [.45, -.9, .02]], up: -.3, hipW: .9, act: 'strike', every: 5, tuck: .85, spines: 5 },
+        { kind: 'leg', at: .8, segs: [1.05, 1.15, .55, .15], r: [.05, .035, .028, .022, .018], stance: 'arthro', yaw: 72, sprawl: 1.05, a: 45, foot: 'tip', hipW: .85, drop: .2 },
+        { kind: 'leg', at: .15, segs: [1.25, 1.4, .6, .15], r: [.05, .035, .028, .022, .018], stance: 'arthro', yaw: 128, sprawl: 1.05, a: 45, foot: 'tip', hipW: .85, drop: .2 },
+        { kind: 'tentacle', region: 'head', at: .8, off: [.3, .7, .3], yaw: 22, pitch: 55, n: 5, len: 1.2, r0: .02, r1: .01, curl: -25, anim: 'antenna' },
+      ],
+    },
+    skin: { surface: 'chitin', pattern: 'none', base: '#6c9c38', belly: '#a3c468', pat: '#496f28', eye: '#cfdc8c', keratin: '#55772a', gloss: .45 },
+    motion: { gait: 'crawl', pace: 0, cadence: .5, sway: 1.6 },
+  },
+  frog: {
+    name: 'frog', latin: ['Rana', 'temporaria'], like: 'lizard',
+    notes: 'Squat body sitting nose-up, no neck or tail, wide flat head with eyes on top; short forelegs, very long folded hind legs; moves in bounds.',
+    body: {
+      scale: .04,
+      torso: { len: 1, segs: 3, r: [.3, .42, .36], asp: [.75, .8, .78], pitch: 20, breath: .5 },
+      neck: { len: .08, segs: 1, pitch: 8, r: [.3, .3] },
+      head: { len: .4, r: .34, asp: .62, pitch: -16, jaw: true, snout: { len: .2, r0: .28, r1: .18, drop: .12, asp: .5, mouth: 1.2, nostril: true }, eye: { r: .11, fwd: .4, up: .55, side: .78, look: .25 } },
+      limbs: [
+        { kind: 'leg', at: .9, segs: [.36, .36, .16, .12], r: [.09, .065, .05, .045, .04], stance: 'sprawl', yaw: 50, foot: 'pad', hipW: .8, drop: .35, ext: .85 },
+        { kind: 'leg', at: .08, segs: [.52, .55, .3, .24], r: [.17, .1, .06, .05, .04], stance: 'sprawl', yaw: 100, foot: 'pad', hipW: .85, drop: .3, ext: .32 },
+      ],
+    },
+    skin: { surface: 'slick', pattern: 'blotch', base: '#5f9a3c', belly: '#e4e2ae', pat: '#2f5a22', eye: '#d8a020', gloss: .85, counter: .8 },
+    motion: { gait: 'bound', bounce: 1.4 },
+  },
+  turtle: {
+    name: 'turtle', latin: ['Testudo', 'graeca'], like: 'lizard',
+    notes: 'Low body under a domed keratin shell; short sprawled legs, small beaked head on a retractable neck, stub tail; slow walk.',
+    body: {
+      scale: .28,
+      torso: { len: 1, segs: 2, r: [.3, .4, .34], asp: .55, breath: .1 },
+      dorsal: [{ type: 'shell', from: .02, to: .98, w: 1.2, h: .12, asp: .78, n: 4 }],
+      neck: { len: .3, segs: 2, pitch: 14, r: [.1, .085] },
+      head: { len: .2, r: .105, asp: .9, pitch: -8, jaw: true, snout: { len: .09, r0: .085, r1: .055, drop: .2, asp: .8, beak: true }, eye: { r: .024, fwd: .6, up: .3, side: .8 } },
+      tail: { len: .25, segs: 2, pitch: -18, r: [.06, .02] },
+      limbs: [
+        { kind: 'leg', at: .84, segs: [.22, .2, .1, .08], r: [.095, .085, .075, .07, .06], stance: 'sprawl', yaw: 58, foot: 'pad', claws: .03, hipW: .85, drop: .5 },
+        { kind: 'leg', at: .14, segs: [.22, .2, .1, .08], r: [.095, .085, .075, .07, .06], stance: 'sprawl', yaw: 122, foot: 'pad', claws: .03, hipW: .85, drop: .5 },
+      ],
+    },
+    skin: { surface: 'scales', pattern: 'patches', base: '#77733f', belly: '#c9b676', pat: '#3f3d24', keratin: '#5a4f2a', eye: '#20180c', gloss: .3 },
+    motion: { gait: 'crawl', pace: .12 },
+  },
+};
+for (const k in DESIGNS) { LEX[k] = { design: k }; CH.presets.push(k); }
+// Register a new design under a name: it becomes a bestiary entry and a word the prompt reader knows.
+// Built-in names are never replaced: a designed "emperor scorpion" is filed beside the built-in scorpion, not over it.
+CH.locked = new Set(Object.keys(LEX));
+CH.learn = function (name, design) {
+  const w = String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean); if (!w.length) return null;
+  CH.vetDesign(design); let key = w[w.length - 1]; if (CH.locked.has(key)) key = w.join(''); if (CH.locked.has(key)) key += '2';
+  DESIGNS[key] = design; LEX[key] = { design: key }; if (!CH.presets.includes(key)) CH.presets.push(key);
+  return key;
+};
+
+// ───────────────────────── asking a language model for a design ─────────────────────────
+const GRAMMAR = `HOW A CREATURE IS DESCRIBED
+Lengths are in units of the torso's length (torso.len is normally 1). body.scale is metres per unit, so it sets real size. Axes: x forward, y up, z out to the side. Angles are degrees. Everything is listed once and mirrored left/right.
+The spine runs tail <- torso -> upper (optional) -> neck -> head. Leave a part out if the animal has none (no tail, no neck).
+"r" is always a radius profile along the part, half-widths from its start to its end (2 to 6 numbers). "asp" is height/width (1 round, below 1 flattened, above 1 deep and narrow).
+
+body.torso {len, segs (bones, 2-20), r (rear -> front), asp, pitch (0 horizontal, 40 kangaroo, 85 upright like a human), breath 0-1}
+body.upper {len, segs, pitch, r (base -> top), asp}: a second trunk section rising from the front of the torso: a centaur's human torso, a mantis' long raised prothorax. Limbs with region "upper" grow from it.
+body.neck {len, segs, pitch (angle above horizontal the neck points), pitch0 (same at its base), curve, r, asp}
+body.head {len, r, asp, pitch (negative = nose down), taper, jaw (false = no lower jaw),
+  eye {r, fwd (0 back -> 1 front of the head), up, side (0 centre -> 1 on the cheek), look (0 sideways, 1 forward), slit (1 = slit pupil), compound (true = insect or crab eye)},
+  snout {len, r0 (base), r1 (tip), drop, asp, beak (true = keratin beak), hook, nostril}, ear {type point|round|flap, len, w, out}, horn {n 1|2|4, len, r, at, out, back, curl}, tusk {len, r, curl, down, fwd}, crest {from, to, h}}
+body.tail {len, segs, r (base -> tip), asp, pitch (negative droops, positive raised), curl (bend along its length, positive curls up: pitch 40 + curl 180 arches forward over the back like a scorpion), fin {type "v" fish | "h" whale, len, span, notch}, club (radius), sting (length), fur}
+  For insects, spiders and crustaceans the abdomen is the tail and the thorax (where the legs attach) is the torso.
+body.dorsal: list of {type "spines", from, to, n, h, flat (true = plates), pair} | {type "sail", from, to, n, h} | {type "fin", at, len, h, sweep} | {type "shell", from, to, w (width, x body width), h, asp} | {type "hump", at, len, r}, each with region torso|tail|neck
+body.heads (2-5 for many-headed creatures), body.habitat "water" (lives swimming), body.gait "fly" for fliers, "hop" for bipedal hoppers, "sidle" for crabs, "jet" for octopus and squid
+
+body.limbs: a list. Each limb has kind, region (torso by default, or upper | tail | head) and "at", its position along that part: 0 = rear end (hips), 1 = front end (shoulders).
+ leg: a limb the animal WALKS on. {kind "leg", at, segs [thigh, shank, foot, toe], r [5 radii hip -> toe], stance, foot hoof|paw|pad|talon|tip, yaw, ext, hipW (0-1 how far out on the body), drop (0-1 how low on the flank), claws}
+   stance: ungu (hoofed, on tiptoe) | digi (dog, cat, bird: on the toes) | planti (flat-footed: bear, human) | column (elephant) | sprawl (lizard, frog, turtle: thighs out sideways) | arthro (insect, spider, crab: arched out to the side)
+   yaw, for sprawl and arthro only: where the leg points, 0 forward, 90 straight out, 180 backward. ext: how straight the leg is when standing, 0.3 folded tight like a sitting frog, 0.9 nearly straight.
+   The legs decide how high the body is carried: a leg too short to reach the ground is lengthened, so keep front and rear leg lengths consistent with torso.pitch.
+ arm: a limb the animal does NOT walk on: grasping, striking or just carried. {kind "arm", at, segs [3 lengths], r [4 radii], up (shoulder height, -0.5 low to 0.5 high), hipW, dirs, act, tuck, every, claw (pincer length), spines (0-8 teeth along the inner edge), bend, swing}
+   dirs: three [x, y, z] directions, one per segment, giving the pose it is modelled in; without it the arm hangs down. Never fold a joint tighter than about 60 degrees in dirs: model it half open and use tuck (0-1) to carry it folded.
+   act: swing (swings with the stride, like human arms) | hold (carried still) | strike (carried folded, lashes straight out and snaps back every "every" seconds: mantis, mantis shrimp) | reach (slowly reaches and pinches, sides alternating: crab, scorpion, lobster)
+ wing: {kind "wing", at, type feather|membrane, segs [upper arm, forearm, hand], chord, r [4]}
+ tentacle: any flexible chain: octopus arms, trunks, antennae, whiskers, barbels. {kind "tentacle", region, at, off [forward, up, out] (attachment, in body radii), yaw, pitch, n (2-10 segments), len, r0, r1, curl, anim sway|stiff|antenna|trunk|arm, side "mid" for a single one on the midline}
+ fin: {kind "fin", at, len, chord, sweep, rise}
+
+skin {surface fur|hide|scales|feathers|chitin|slick|stone, pattern none|stripes|spots|rosettes|patches|bands|speckle|marble|dapple|blotch|diamonds, base, belly, pat (pattern colour), eye, keratin (claws, horns, shells, beaks): "#rrggbb", gloss 0-1, furLen 0-1, counter 0-1 (how far the belly colour comes up the flanks), scale (pattern size, 1 normal), glow 0-1 with glowC}
+motion {gait, pace 0 (slow) - 1 (fast), cadence (step rate: 1 normal, 0.5 slow deliberate steps), sway, bounce, twist (1 = normal)}
+  gait must suit the walking legs: one pair -> walk | run | hop; two pairs -> walk | amble | pace | trot | gallop | bound | pronk | crawl (crawl = the sprawling walk of lizards, turtles and slow insects; bound = frogs, rabbits); three or more pairs -> tripod | wave | sidle; no legs -> swim | slither; wings -> fly; or "auto".`;
+const exampleOf = k => { const b = BASES[k]; return JSON.stringify(DESIGNS[k] ? CH.vetDesign(DESIGNS[k]) : Object.assign(CH.vetDesign({ name: k, latin: b.latin, body: b.body, skin: b.skin, motion: b.motion }), { like: k, notes: undefined })); };
+CH.designPrompt = function (text, prev, problems) {
+  const names = Object.keys(BASES).join(', ');
+  let p = `You are a comparative anatomist designing a creature for a procedural 3D engine. The engine builds a rigged, skinned, animated animal from one JSON object. Design the creature described at the end FROM SCRATCH so that it is recognisable: the right body regions, the right number of limbs with the right jobs, its real posture and proportions, its covering and colours, and the way it really moves. For an imaginary creature, design a plausible animal. Do not approximate with a different animal.
+
+Think first, silently: what are its body regions? How many limbs, and which does it walk on, which does it grasp, strike or fly with? How is the body carried? What makes its silhouette unmistakable? How does it move?
+
+Reply with ONE JSON object and nothing else:
+{"name": common name, "latin": ["Genus", "species"], "like": the nearest of [${names}], "notes": one or two sentences on the anatomy and movement you modelled, "body": {...}, "skin": {...}, "motion": {...}}
+
+${GRAMMAR}
+
+EXAMPLES (complete, valid designs)
+${['mantis', 'raptor', 'horse', 'eagle', 'turtle', 'shark'].map(exampleOf).join('\n')}
+
+DESCRIPTION: ${JSON.stringify(String(text).slice(0, 600))}`;
+  if (prev) p += `\n\nYOUR PREVIOUS DESIGN:\n${JSON.stringify(prev)}\n\nTHE ENGINE BUILT IT AND REPORTED:\n- ${problems.join('\n- ')}\n\nReturn the complete corrected JSON object.`;
+  return p;
+};
+// pull the JSON object out of a reply
+CH.readDesign = function (txt) {
+  txt = String(txt || ''); const a = txt.indexOf('{'), b = txt.lastIndexOf('}'); if (a < 0 || b <= a) throw new Error('The reply contained no JSON object.');
+  let o; try { o = JSON.parse(txt.slice(a, b + 1)); } catch (e) { throw new Error('The reply was not valid JSON (' + e.message.slice(0, 80) + ').'); }
+  if (o && o.design && !o.body) o = o.design; CH.vetDesign(o); return o;
+};
+// build a design as far as its skeleton and gait, and say in words what the engine made of it
+CH.checkDesign = function (d) {
+  const out = { ok: false, problems: [], facts: [] };
+  try {
+    const v = CH.vetDesign(d), rig = CH.buildRig(clone(v.body)), sc = rig.scale, legs = rig.limbs.filter(l => l.kind === 'leg'), gaits = CH.gaitsFor(rig);
+    const want = (d.body.limbs || []).filter(l => l && l.kind === 'leg'), lost = (Array.isArray(d.body.limbs) ? d.body.limbs.length : 0) - v.body.limbs.length;
+    if (lost > 0) out.problems.push(lost + ' limb(s) were dropped because they were incomplete (a leg needs segs[4] and r[5]; an arm or wing needs segs[3] and r[4]; a tentacle needs len and r0; a limb on region "upper", "tail" or "head" needs that part to exist).');
+    for (const l of legs) { if (l.side < 0) continue; const o = want.find(q => Math.abs((q.at || 0) - l.spec.at) < 1e-6); if (!o || !o.segs) continue; const k = (l.spec.segs[0] + l.spec.segs[1]) / (+o.segs[0] + +o.segs[1]); if (k > 1.3) out.problems.push(`The legs at ${o.at} were too short to reach the ground and had to be lengthened ${k.toFixed(1)}x. The body is carried higher there than those legs allow: lengthen them, shorten the other legs, lower their ext, or change torso.pitch.`); }
+    const M = CH.makeMotion(rig, Object.assign({}, v.motion)), g = v.motion.gait;
+    if (g && g !== 'auto' && !gaits.includes(g)) out.problems.push(`Gait "${g}" is not possible for this body (${rig.stations.length} pair(s) of walking legs). Possible: ${gaits.filter(x => x !== 'idle' && x !== 'contort').join(', ')}.`);
+    let x0 = 1e9, x1 = -1e9, y1 = -1e9; for (const b of rig.bones) for (const q of [b.head, b.tail]) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+    const L = (x1 - x0) * sc, H = y1 * sc, f = x => x >= 1 ? x.toFixed(1) + ' m' : x >= .01 ? (x * 100).toFixed(0) + ' cm' : (x * 1000).toFixed(1) + ' mm';
+    out.facts.push(`${f(L)} long, ${f(H)} tall`, `${legs.length} walking legs, ${rig.limbs.filter(l => l.kind === 'arm').length} arms, ${rig.limbs.filter(l => l.kind === 'wing').length} wings`, `${M.name}${M.v ? ' at ' + (M.v * sc >= .1 ? (M.v * sc).toFixed(2) + ' m/s' : (M.v * sc * 100).toFixed(1) + ' cm/s') : ''}`);
+    out.ok = true; out.rig = rig; out.design = v;
+  } catch (e) { out.problems.unshift('It could not be built: ' + (e && e.message || e)); }
+  return out;
+};
 
 // ───────────────────────── renderer: field-projected skinning on the GPU ─────────────────────────
 const DEFORM = `
@@ -1971,8 +2219,9 @@ void main() {
   if (uShell <= 0.) {
   for (int i = 0; i < 8; i++) { if (i >= uNEye) break; vec3 d = vR - uEyeC[i].xyz; float l = length(d), r = uEyeC[i].w; if (l < r * 1.18) {
     vec3 n = d / max(l, 1e-6); float ca = dot(n, normalize(uEyeD[i].xyz)); float lid = smoothstep(r * 1.18, r * 1.0, l);
-    float pup = uEyeD[i].w > .5 ? smoothstep(.2, .1, abs(dot(n, vec3(0., 1., 0.)))) * smoothstep(.2, .5, ca) : smoothstep(.86, .9, ca);
+    float pup = uEyeD[i].w > .5 && uEyeD[i].w < 1.5 ? smoothstep(.2, .1, abs(dot(n, vec3(0., 1., 0.)))) * smoothstep(.2, .5, ca) : smoothstep(.86, .9, ca);
     vec3 iris = uCe.rgb * (.55 + .8 * vnoise(n * 22.)) * smoothstep(.2, .55, ca); iris = mix(iris, vec3(.01), pup); iris = mix(vec3(.015, .012, .01), iris, smoothstep(.1, .3, ca));
+    if (uEyeD[i].w > 1.5) { vec3 id; vec2 f = voro(n * 9., id); iris = uCe.rgb * (.62 + .3 * smoothstep(0., .25, f.y - f.x)) * (.55 + .45 * smoothstep(-.4, .7, ca)); iris = mix(iris, vec3(.02), smoothstep(.95, .975, ca) * .85); }   // compound eye: facets and a pseudopupil, no iris
     col = mix(col * .35, iris, lid); eye = lid; emis += lid * (1. - pup) * uEyeGlow; } }
   for (int i = 0; i < 8; i++) { if (i >= uNSpot) break; float l = length(vR - uSpot[i].xyz); col *= 1. - .85 * (1. - smoothstep(uSpot[i].w * .7, uSpot[i].w * 1.1, l)); }
   if (reg > 1.4 && reg < 2.6) for (int i = 0; i < 4; i++) { if (i >= uNMou) break; float a = dot(uMouA[i].xyz, vR), dd = abs(dot(uMouN[i].xyz, vR - uMouP[i].xyz)), w = uMouA[i].w;
@@ -2135,7 +2384,7 @@ CH.createRenderer = function (canvas, opt) {
       Gloss: sk.gloss ?? .4, Bump: sk.bump ?? .7, Wrinkle: sk.wrinkle ?? .5, Irid: sk.irid ?? 0, Glow: sk.glow ?? 0, Pulse: sk.pulse ?? 0, Cracks: sk.cracks ?? 0, EyeGlow: (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0,
       Girth: g, BodyN: total / g, LimbN: rig.hipH / g * 1.2, SH: sHead, ST: sTail, Seg: sk.surface === 'chitin' && T.segs > 2 ? total / (T.len / T.segs) : 0, FurDen: 30 / Math.max(.25, Math.sqrt(furLen * 5 + .2)), furLen: furLen * g * .9, WaveN: 1 / (total / g) * 1.2 };
     const ey = rig.eyes.slice(0, 8), spn = rig.spots.slice(0, 8), mo = rig.mouths.slice(0, 4);
-    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, e.slit ? 1 : 0], i * 4); }); R.skin.nEye = ey.length;
+    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, +e.slit || 0], i * 4); }); R.skin.nEye = ey.length;
     R.skin.spot = new Float32Array(32); spn.forEach((e, i) => R.skin.spot.set([...e.c, e.r], i * 4)); R.skin.nSpot = spn.length;
     R.skin.mouP = new Float32Array(16); R.skin.mouN = new Float32Array(16); R.skin.mouA = new Float32Array(16); mo.forEach((e, i) => { R.skin.mouP.set([...e.p, e.from], i * 4); R.skin.mouN.set([...e.n, e.to], i * 4); R.skin.mouA.set([...e.ax, g * .045], i * 4); }); R.skin.nMou = mo.length;
   };
@@ -2253,7 +2502,7 @@ CH.startApp = function (saved) {
   let sampleFn = null, downloads = null, buildToken = 0, labTimer = 0, cap = shellsMax, scaleCap = 1; const standalone = !(window.claude && window.claude.use);
   const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
   const busy = t => { $('#busy').hidden = !t; if (t) $('#busy b').textContent = t; };
-  const toast = t => { const o = $('#toast'); o.textContent = t; o.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => o.hidden = true, 3200); };
+  const toast = (t, ms) => { const o = $('#toast'); o.textContent = t; o.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => o.hidden = true, ms || 3200); };
   const fmtMass = m => m >= 1000 ? (m / 1000).toFixed(1) + ' t' : m >= 1 ? m.toFixed(m < 10 ? 1 : 0) + ' kg' : m >= .001 ? (m * 1000).toFixed(m < .01 ? 1 : 0) + ' g' : (m * 1e6).toFixed(1) + ' mg';
   const fmtLen = m => m >= 1 ? m.toFixed(2) + ' m' : m >= .01 ? (m * 100).toFixed(1) + ' cm' : (m * 1000).toFixed(1) + ' mm';
 
@@ -2290,7 +2539,7 @@ CH.startApp = function (saved) {
   // ── summon from words
   function mergeSpec(p) {
     const cur = S.spec, n = {};
-    if (S.hold.body) { for (const k of ['base', 'splice', 'picks', 'grafts', 'mods', 'add', 'body', 'centaur', 'naga', 'bodyP', 'latin']) if (cur[k] != null) n[k] = cur[k]; }
+    if (S.hold.body) { for (const k of ['base', 'design', 'splice', 'picks', 'grafts', 'mods', 'add', 'body', 'centaur', 'naga', 'bodyP', 'latin']) if (cur[k] != null) n[k] = cur[k]; }
     else { for (const k of ['base', 'splice', 'picks', 'grafts', 'centaur', 'naga']) if (p[k] != null) n[k] = p[k]; n.mods = p.mods || {}; n.add = p.add || {}; if (!n.base && !n.splice) { n.base = cur.base; if (cur.splice) { n.splice = cur.splice; n.picks = cur.picks; } } }
     if (S.hold.skin) { for (const k of ['skinDonor', 'skinP']) if (cur[k] != null) n[k] = cur[k]; if (!cur.skinDonor && !S.hold.body && S.g) { n.skinP = Object.assign({}, S.g.skin); } } else { if (p.skinDonor) n.skinDonor = p.skinDonor; n.skinP = p.skinP || {}; }
     if (S.hold.motion) { for (const k of ['motionDonor', 'motion']) if (cur[k] != null) n[k] = cur[k]; if (!S.hold.body && S.g) n.motion = Object.assign({}, S.g.motion); } else { if (p.motionDonor) n.motionDonor = p.motionDonor; n.motion = p.motion || {}; }
@@ -2301,51 +2550,42 @@ CH.startApp = function (saved) {
     if (!p.hits) { toast('No creature, skin or gait recognised in that. Try "a six-legged zebra-striped wolf that gallops".'); return false; }
     S.note = p.note; S.spec = mergeSpec(p); apply(); return true;
   }
-  const HEXRE = /^#[0-9a-f]{6}$/i, GAITN = Object.keys(CH.GAITS).concat(['swim', 'slither', 'fly', 'jet', 'idle', 'contort', 'auto']);
-  function sanitize(o) { // a spec that came back from Claude is data: keep only known keys with safe values
-    const n = { mods: {}, add: {}, skinP: {}, motion: {} }, num = (v, a, b) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : undefined, name = v => typeof v === 'string' && CH.LEX[v.toLowerCase()] ? v.toLowerCase() : undefined;
-    if (!o || typeof o !== 'object') return null;
-    if (Array.isArray(o.splice) && name(o.splice[0]) && name(o.splice[1])) { n.splice = [name(o.splice[0]), name(o.splice[1])]; n.picks = {}; for (const k of ['head', 'neck', 'body', 'legs', 'tail', 'wings', 'skin']) n.picks[k] = o.picks && o.picks[k] === 'B' ? 'B' : 'A'; } else if (name(o.base)) n.base = name(o.base); else return null;
-    if (o.grafts && typeof o.grafts === 'object') { n.grafts = {}; for (const k of ['head', 'neck', 'legs', 'tail', 'wings']) if (name(o.grafts[k])) n.grafts[k] = name(o.grafts[k]); }
-    for (const k of ['size', 'neck', 'legs', 'tail', 'girth', 'head', 'ears', 'snout']) { const v = num((o.mods || {})[k], k === 'size' ? .05 : k === 'tail' ? .02 : .35, k === 'size' ? 40 : 2.6); if (v != null) n.mods[k] = v; }
-    const a = o.add || {}; if (num(a.heads, 1, 5)) n.add.heads = Math.round(a.heads); if (num(a.legs, 2, 48)) n.add.legs = Math.round(a.legs); if (['feather', 'membrane', 'auto', 'none'].includes(a.wings)) n.add.wings = a.wings; if ([0, 1, 2, 4].includes(a.horns)) n.add.horns = a.horns; if (num(a.eyes, 1, 8)) n.add.eyes = Math.round(a.eyes);
-    for (const k of ['tusks', 'trunk', 'spines', 'sail', 'mane', 'sting', 'club', 'arms']) if (a[k]) n.add[k] = 1;
-    if (typeof o.skinDonor === 'string' && (CH.SKINS[o.skinDonor] || name(o.skinDonor))) n.skinDonor = o.skinDonor.toLowerCase();
-    const s = o.skinP || {}; if (CH.SURFACES.includes(s.surface)) n.skinP.surface = s.surface; if (CH.PATTERNS.includes(s.pattern)) n.skinP.pattern = s.pattern;
-    for (const k of ['base', 'belly', 'pat', 'pat2', 'eye', 'keratin', 'glowC']) if (typeof s[k] === 'string' && HEXRE.test(s[k])) n.skinP[k] = s[k].toLowerCase();
-    for (const k of ['glow', 'pulse', 'irid', 'gloss', 'counter', 'sharp', 'points', 'furLen', 'wrinkle']) { const v = num(s[k], 0, 1); if (v != null) n.skinP[k] = v; } { const v = num(s.scale, .3, 4); if (v != null) n.skinP.scale = v; }
-    const m = o.motion || {}; if (GAITN.includes(m.gait)) n.motion.gait = m.gait; { const v = num(m.pace, 0, 1); if (v != null) n.motion.pace = v; }
-    for (const k of ['bounce', 'sway', 'twist', 'flex', 'lift', 'cadence', 'tail', 'arms']) { const v = num(m[k], 0, 3); if (v != null) n.motion[k] = v; } if (num(m.headBob, 0, 1)) n.motion.headBob = 1;
-    return n;
-  }
+  // Ask Claude designs the whole animal: body regions, limbs and their jobs, posture, skin and gait. The page then builds
+  // the skeleton, tells Claude in words what came out wrong (legs that cannot reach the ground, an impossible gait) and lets it correct once.
   async function askClaude(text) {
-    if (!sampleFn) return;
-    const bases = Object.keys(CH.LEX).join(', ');
-    const ask = `You translate a creature description into a JSON spec for a procedural creature engine. Reply with ONE JSON object and nothing else.
-Schema (every key optional except base or splice):
-{"base": one of [${bases}],
- "splice": [creatureA, creatureB], "picks": {"head","neck","body","legs","tail","wings","skin": "A" or "B"},
- "grafts": {"head"|"neck"|"legs"|"tail"|"wings": creature},
- "mods": {"size","neck","legs","tail","girth","head","ears","snout": multiplier, 1 = unchanged, about 0.4 to 2.5 (size up to 40)},
- "add": {"heads":1-5, "legs": total leg count 2-48, "wings":"feather"|"membrane"|"none", "horns":0|1|2|4, "eyes":1-8, "tusks","trunk","spines","sail","mane","sting","club","arms": true},
- "skinDonor": a creature name or one of [${Object.keys(CH.SKINS).join(', ')}],
- "skinP": {"surface": one of [${CH.SURFACES.join(', ')}], "pattern": one of [${CH.PATTERNS.join(', ')}], "base","belly","pat","pat2","eye","keratin","glowC": "#rrggbb", "glow","pulse","irid","gloss","counter","sharp","points","furLen": 0-1, "scale": 0.3-4},
- "motion": {"gait": one of [${GAITN.join(', ')}], "pace": 0-1, "bounce","sway","twist","flex","lift","cadence": about 0.3-2.5 with 1 = normal, "headBob": 1}}
-Choose the closest base body, then bend it with mods, add, grafts and skin. Colours are sRGB hex. Use "pat" for the pattern colour.
-Description: ${JSON.stringify(text.slice(0, 600))}`;
-    const btn = $('#ask'); btn.disabled = true; btn.textContent = 'Asking…';
+    if (!sampleFn || askClaude.busy) return;
+    const btn = $('#ask'), say = t => { btn.textContent = t; }; askClaude.busy = true; btn.disabled = true;
+    const ask = async (prompt, label) => { say(label); const r = await sampleFn(prompt, { modelTier: 'default', cache: false, onText: o => { const n = o && o.text ? o.text.length : 0; if (n > 40) say(label.replace('…', '') + ' ' + Math.min(99, Math.round(n / 24)) + '%'); } }); return (r && r.text) || ''; };
     try {
-      const r = await sampleFn(ask, { modelTier: 'quick' }), txt = (r && r.text) || '', a = txt.indexOf('{'), b = txt.lastIndexOf('}');
-      const spec = sanitize(JSON.parse(txt.slice(a, b + 1)));
-      if (!spec) throw new Error('no usable spec');
-      S.note = { body: [spec.base || spec.splice.join(' × ')].concat(Object.keys(spec.add).map(k => k + (spec.add[k] === 1 ? '' : ' ' + spec.add[k])), Object.keys(spec.grafts || {}).map(k => spec.grafts[k] + ' ' + k)), skin: [spec.skinDonor, spec.skinP.surface, spec.skinP.pattern].filter(Boolean), motion: [spec.motion.gait].filter(Boolean), via: 'Claude' };
-      S.spec = mergeSpec(spec); await apply();
+      let d = null, chk = null, err = null;
+      try { d = CH.readDesign(await ask(CH.designPrompt(text), 'Studying anatomy…')); chk = CH.checkDesign(d); } catch (e) { if (e && e.code) throw e; err = e; }
+      if (err || chk.problems.length) { // one correction round, with the engine's own findings
+        const problems = err ? [String(err.message || err)] : chk.problems;
+        try { const d2 = CH.readDesign(await ask(CH.designPrompt(text, d || { note: 'no usable design' }, problems), 'Correcting…')), c2 = CH.checkDesign(d2); if (c2.ok && (!chk || !chk.ok || c2.problems.length <= chk.problems.length)) { d = d2; chk = c2; } } catch (e) { if (e && e.code) throw e; }
+      }
+      if (!d || !chk || !chk.ok) throw new Error('no usable design');
+      say('Growing…'); const v = chk.design;
+      S.note = { body: [v.name].concat(chk.facts.slice(0, 2)), skin: [v.skin.surface, v.skin.pattern !== 'none' && v.skin.pattern].filter(Boolean), motion: [chk.facts[2]].filter(Boolean), via: 'Claude' };
+      S.spec = { design: d }; await apply(); remember(d);
+      if (v.notes) toast(v.notes, 9000);
     } catch (e) {
       if (e && e.code === 'not_granted') { sampleFn = null; btn.hidden = true; }
-      toast(e && e.code === 'rate_limited' ? 'Claude is busy. Try again in a moment.' : 'Claude could not turn that into a creature. The built-in reader will try instead.'); summon(text);
+      toast(e && e.code === 'rate_limited' ? 'Claude is busy. Try again in a moment.' : 'Claude could not design that. The built-in reader will try instead.'); if (!(e && e.code === 'rate_limited')) summon(text);
     }
-    btn.disabled = false; btn.textContent = 'Ask Claude';
+    askClaude.busy = false; btn.disabled = false; btn.textContent = 'Ask Claude';
   }
+  // creatures Claude designed stay in this browser's bestiary, and the prompt reader knows their names
+  const BUILTIN = new Set(CH.presets), learned = [];
+  const beastBtn = n => el('button', { class: 'beast', 'data-n': n, onclick: () => { S.note = null; S.spec = BUILTIN.has(n) ? { base: n } : { design: JSON.parse(JSON.stringify(CH.DESIGNS[n])) }; if (S.hold.skin && S.g) S.spec.skinP = Object.assign({}, S.g.skin); if (S.hold.motion && S.g) S.spec.motion = Object.assign({}, S.g.motion); apply(); } }, el('i', { text: (CH.LEX[n].latin || (CH.DESIGNS[CH.LEX[n].design] || {}).latin || (CH.BASES[n] || {}).latin || ['', ''])[0] }), el('b', { text: BUILTIN.has(n) ? n : String((CH.DESIGNS[n] || {}).name || n).slice(0, 24) }));
+  function remember(d) {
+    try {
+      const had = Object.keys(CH.DESIGNS), key = CH.learn(d.name, d); if (!key) return;
+      const i = learned.findIndex(q => q.key === key); if (i >= 0) learned.splice(i, 1); learned.push({ key, d }); while (learned.length > 24) learned.shift();
+      store.set('chimera.learned', JSON.stringify(learned.map(q => q.d)));
+      if (!had.includes(key) && $('#bestiary').children.length) { $('#bestiary').append(beastBtn(key)); for (const id of ['#sp-a', '#sp-b']) $(id).append(el('option', { value: key, text: key })); }
+    } catch (e) { }
+  }
+  try { for (const d of JSON.parse(store.get('chimera.learned') || '[]')) { try { const key = CH.learn(d.name, d); if (key) learned.push({ key, d }); } catch (e) { } } } catch (e) { }
 
   // ── painting the panels
   const chip = (t, cls) => el('span', { class: 'chip ' + (cls || ''), text: t });
@@ -2412,7 +2652,7 @@ Description: ${JSON.stringify(text.slice(0, 600))}`;
   $('#ask').onclick = () => { const t = $('#prompt').value.trim(); if (t) askClaude(t); };
   const IDEAS = ['a three-headed wolf with bat wings', 'zebra-striped spider that moves like a crab', 'giant glowing blue centipede', 'tiny elephant with huge ears that trots', 'horse with a dragon tail and eagle wings', 'eight-legged giraffe', 'half shark half tiger', 'albino naga with a sail', 'six-legged leopard-spotted raptor, running fast', 'iridescent green beetle'];
   $('#ideas').append(...IDEAS.map(t => el('button', { class: 'idea', text: t, onclick: () => { $('#prompt').value = t; summon(t); } })));
-  $('#bestiary').append(...CH.presets.map(n => el('button', { class: 'beast', 'data-n': n, onclick: () => { S.note = null; S.spec = { base: n }; if (S.hold.skin && S.g) S.spec.skinP = Object.assign({}, S.g.skin); if (S.hold.motion && S.g) S.spec.motion = Object.assign({}, S.g.motion); apply(); } }, el('i', { text: (CH.LEX[n].latin || (CH.BASES[n] || {}).latin || ['', ''])[0] }), el('b', { text: n }))));
+  $('#bestiary').append(...CH.presets.map(beastBtn));
   $('#mutate').onclick = () => { S.spec = CH.mutate(S.spec, (S.seed = (S.seed * 16807 + 11) % 2147483647), 1); S.note = null; apply(); };
   // splice bench
   const opts = () => CH.presets.map(n => el('option', { value: n, text: n }));

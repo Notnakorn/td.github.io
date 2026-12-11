@@ -24,7 +24,7 @@ CH.startApp = function (saved) {
   let sampleFn = null, downloads = null, buildToken = 0, labTimer = 0, cap = shellsMax, scaleCap = 1; const standalone = !(window.claude && window.claude.use);
   const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
   const busy = t => { $('#busy').hidden = !t; if (t) $('#busy b').textContent = t; };
-  const toast = t => { const o = $('#toast'); o.textContent = t; o.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => o.hidden = true, 3200); };
+  const toast = (t, ms) => { const o = $('#toast'); o.textContent = t; o.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => o.hidden = true, ms || 3200); };
   const fmtMass = m => m >= 1000 ? (m / 1000).toFixed(1) + ' t' : m >= 1 ? m.toFixed(m < 10 ? 1 : 0) + ' kg' : m >= .001 ? (m * 1000).toFixed(m < .01 ? 1 : 0) + ' g' : (m * 1e6).toFixed(1) + ' mg';
   const fmtLen = m => m >= 1 ? m.toFixed(2) + ' m' : m >= .01 ? (m * 100).toFixed(1) + ' cm' : (m * 1000).toFixed(1) + ' mm';
 
@@ -61,7 +61,7 @@ CH.startApp = function (saved) {
   // ── summon from words
   function mergeSpec(p) {
     const cur = S.spec, n = {};
-    if (S.hold.body) { for (const k of ['base', 'splice', 'picks', 'grafts', 'mods', 'add', 'body', 'centaur', 'naga', 'bodyP', 'latin']) if (cur[k] != null) n[k] = cur[k]; }
+    if (S.hold.body) { for (const k of ['base', 'design', 'splice', 'picks', 'grafts', 'mods', 'add', 'body', 'centaur', 'naga', 'bodyP', 'latin']) if (cur[k] != null) n[k] = cur[k]; }
     else { for (const k of ['base', 'splice', 'picks', 'grafts', 'centaur', 'naga']) if (p[k] != null) n[k] = p[k]; n.mods = p.mods || {}; n.add = p.add || {}; if (!n.base && !n.splice) { n.base = cur.base; if (cur.splice) { n.splice = cur.splice; n.picks = cur.picks; } } }
     if (S.hold.skin) { for (const k of ['skinDonor', 'skinP']) if (cur[k] != null) n[k] = cur[k]; if (!cur.skinDonor && !S.hold.body && S.g) { n.skinP = Object.assign({}, S.g.skin); } } else { if (p.skinDonor) n.skinDonor = p.skinDonor; n.skinP = p.skinP || {}; }
     if (S.hold.motion) { for (const k of ['motionDonor', 'motion']) if (cur[k] != null) n[k] = cur[k]; if (!S.hold.body && S.g) n.motion = Object.assign({}, S.g.motion); } else { if (p.motionDonor) n.motionDonor = p.motionDonor; n.motion = p.motion || {}; }
@@ -72,51 +72,42 @@ CH.startApp = function (saved) {
     if (!p.hits) { toast('No creature, skin or gait recognised in that. Try "a six-legged zebra-striped wolf that gallops".'); return false; }
     S.note = p.note; S.spec = mergeSpec(p); apply(); return true;
   }
-  const HEXRE = /^#[0-9a-f]{6}$/i, GAITN = Object.keys(CH.GAITS).concat(['swim', 'slither', 'fly', 'jet', 'idle', 'contort', 'auto']);
-  function sanitize(o) { // a spec that came back from Claude is data: keep only known keys with safe values
-    const n = { mods: {}, add: {}, skinP: {}, motion: {} }, num = (v, a, b) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : undefined, name = v => typeof v === 'string' && CH.LEX[v.toLowerCase()] ? v.toLowerCase() : undefined;
-    if (!o || typeof o !== 'object') return null;
-    if (Array.isArray(o.splice) && name(o.splice[0]) && name(o.splice[1])) { n.splice = [name(o.splice[0]), name(o.splice[1])]; n.picks = {}; for (const k of ['head', 'neck', 'body', 'legs', 'tail', 'wings', 'skin']) n.picks[k] = o.picks && o.picks[k] === 'B' ? 'B' : 'A'; } else if (name(o.base)) n.base = name(o.base); else return null;
-    if (o.grafts && typeof o.grafts === 'object') { n.grafts = {}; for (const k of ['head', 'neck', 'legs', 'tail', 'wings']) if (name(o.grafts[k])) n.grafts[k] = name(o.grafts[k]); }
-    for (const k of ['size', 'neck', 'legs', 'tail', 'girth', 'head', 'ears', 'snout']) { const v = num((o.mods || {})[k], k === 'size' ? .05 : k === 'tail' ? .02 : .35, k === 'size' ? 40 : 2.6); if (v != null) n.mods[k] = v; }
-    const a = o.add || {}; if (num(a.heads, 1, 5)) n.add.heads = Math.round(a.heads); if (num(a.legs, 2, 48)) n.add.legs = Math.round(a.legs); if (['feather', 'membrane', 'auto', 'none'].includes(a.wings)) n.add.wings = a.wings; if ([0, 1, 2, 4].includes(a.horns)) n.add.horns = a.horns; if (num(a.eyes, 1, 8)) n.add.eyes = Math.round(a.eyes);
-    for (const k of ['tusks', 'trunk', 'spines', 'sail', 'mane', 'sting', 'club', 'arms']) if (a[k]) n.add[k] = 1;
-    if (typeof o.skinDonor === 'string' && (CH.SKINS[o.skinDonor] || name(o.skinDonor))) n.skinDonor = o.skinDonor.toLowerCase();
-    const s = o.skinP || {}; if (CH.SURFACES.includes(s.surface)) n.skinP.surface = s.surface; if (CH.PATTERNS.includes(s.pattern)) n.skinP.pattern = s.pattern;
-    for (const k of ['base', 'belly', 'pat', 'pat2', 'eye', 'keratin', 'glowC']) if (typeof s[k] === 'string' && HEXRE.test(s[k])) n.skinP[k] = s[k].toLowerCase();
-    for (const k of ['glow', 'pulse', 'irid', 'gloss', 'counter', 'sharp', 'points', 'furLen', 'wrinkle']) { const v = num(s[k], 0, 1); if (v != null) n.skinP[k] = v; } { const v = num(s.scale, .3, 4); if (v != null) n.skinP.scale = v; }
-    const m = o.motion || {}; if (GAITN.includes(m.gait)) n.motion.gait = m.gait; { const v = num(m.pace, 0, 1); if (v != null) n.motion.pace = v; }
-    for (const k of ['bounce', 'sway', 'twist', 'flex', 'lift', 'cadence', 'tail', 'arms']) { const v = num(m[k], 0, 3); if (v != null) n.motion[k] = v; } if (num(m.headBob, 0, 1)) n.motion.headBob = 1;
-    return n;
-  }
+  // Ask Claude designs the whole animal: body regions, limbs and their jobs, posture, skin and gait. The page then builds
+  // the skeleton, tells Claude in words what came out wrong (legs that cannot reach the ground, an impossible gait) and lets it correct once.
   async function askClaude(text) {
-    if (!sampleFn) return;
-    const bases = Object.keys(CH.LEX).join(', ');
-    const ask = `You translate a creature description into a JSON spec for a procedural creature engine. Reply with ONE JSON object and nothing else.
-Schema (every key optional except base or splice):
-{"base": one of [${bases}],
- "splice": [creatureA, creatureB], "picks": {"head","neck","body","legs","tail","wings","skin": "A" or "B"},
- "grafts": {"head"|"neck"|"legs"|"tail"|"wings": creature},
- "mods": {"size","neck","legs","tail","girth","head","ears","snout": multiplier, 1 = unchanged, about 0.4 to 2.5 (size up to 40)},
- "add": {"heads":1-5, "legs": total leg count 2-48, "wings":"feather"|"membrane"|"none", "horns":0|1|2|4, "eyes":1-8, "tusks","trunk","spines","sail","mane","sting","club","arms": true},
- "skinDonor": a creature name or one of [${Object.keys(CH.SKINS).join(', ')}],
- "skinP": {"surface": one of [${CH.SURFACES.join(', ')}], "pattern": one of [${CH.PATTERNS.join(', ')}], "base","belly","pat","pat2","eye","keratin","glowC": "#rrggbb", "glow","pulse","irid","gloss","counter","sharp","points","furLen": 0-1, "scale": 0.3-4},
- "motion": {"gait": one of [${GAITN.join(', ')}], "pace": 0-1, "bounce","sway","twist","flex","lift","cadence": about 0.3-2.5 with 1 = normal, "headBob": 1}}
-Choose the closest base body, then bend it with mods, add, grafts and skin. Colours are sRGB hex. Use "pat" for the pattern colour.
-Description: ${JSON.stringify(text.slice(0, 600))}`;
-    const btn = $('#ask'); btn.disabled = true; btn.textContent = 'Asking…';
+    if (!sampleFn || askClaude.busy) return;
+    const btn = $('#ask'), say = t => { btn.textContent = t; }; askClaude.busy = true; btn.disabled = true;
+    const ask = async (prompt, label) => { say(label); const r = await sampleFn(prompt, { modelTier: 'default', cache: false, onText: o => { const n = o && o.text ? o.text.length : 0; if (n > 40) say(label.replace('…', '') + ' ' + Math.min(99, Math.round(n / 24)) + '%'); } }); return (r && r.text) || ''; };
     try {
-      const r = await sampleFn(ask, { modelTier: 'quick' }), txt = (r && r.text) || '', a = txt.indexOf('{'), b = txt.lastIndexOf('}');
-      const spec = sanitize(JSON.parse(txt.slice(a, b + 1)));
-      if (!spec) throw new Error('no usable spec');
-      S.note = { body: [spec.base || spec.splice.join(' × ')].concat(Object.keys(spec.add).map(k => k + (spec.add[k] === 1 ? '' : ' ' + spec.add[k])), Object.keys(spec.grafts || {}).map(k => spec.grafts[k] + ' ' + k)), skin: [spec.skinDonor, spec.skinP.surface, spec.skinP.pattern].filter(Boolean), motion: [spec.motion.gait].filter(Boolean), via: 'Claude' };
-      S.spec = mergeSpec(spec); await apply();
+      let d = null, chk = null, err = null;
+      try { d = CH.readDesign(await ask(CH.designPrompt(text), 'Studying anatomy…')); chk = CH.checkDesign(d); } catch (e) { if (e && e.code) throw e; err = e; }
+      if (err || chk.problems.length) { // one correction round, with the engine's own findings
+        const problems = err ? [String(err.message || err)] : chk.problems;
+        try { const d2 = CH.readDesign(await ask(CH.designPrompt(text, d || { note: 'no usable design' }, problems), 'Correcting…')), c2 = CH.checkDesign(d2); if (c2.ok && (!chk || !chk.ok || c2.problems.length <= chk.problems.length)) { d = d2; chk = c2; } } catch (e) { if (e && e.code) throw e; }
+      }
+      if (!d || !chk || !chk.ok) throw new Error('no usable design');
+      say('Growing…'); const v = chk.design;
+      S.note = { body: [v.name].concat(chk.facts.slice(0, 2)), skin: [v.skin.surface, v.skin.pattern !== 'none' && v.skin.pattern].filter(Boolean), motion: [chk.facts[2]].filter(Boolean), via: 'Claude' };
+      S.spec = { design: d }; await apply(); remember(d);
+      if (v.notes) toast(v.notes, 9000);
     } catch (e) {
       if (e && e.code === 'not_granted') { sampleFn = null; btn.hidden = true; }
-      toast(e && e.code === 'rate_limited' ? 'Claude is busy. Try again in a moment.' : 'Claude could not turn that into a creature. The built-in reader will try instead.'); summon(text);
+      toast(e && e.code === 'rate_limited' ? 'Claude is busy. Try again in a moment.' : 'Claude could not design that. The built-in reader will try instead.'); if (!(e && e.code === 'rate_limited')) summon(text);
     }
-    btn.disabled = false; btn.textContent = 'Ask Claude';
+    askClaude.busy = false; btn.disabled = false; btn.textContent = 'Ask Claude';
   }
+  // creatures Claude designed stay in this browser's bestiary, and the prompt reader knows their names
+  const BUILTIN = new Set(CH.presets), learned = [];
+  const beastBtn = n => el('button', { class: 'beast', 'data-n': n, onclick: () => { S.note = null; S.spec = BUILTIN.has(n) ? { base: n } : { design: JSON.parse(JSON.stringify(CH.DESIGNS[n])) }; if (S.hold.skin && S.g) S.spec.skinP = Object.assign({}, S.g.skin); if (S.hold.motion && S.g) S.spec.motion = Object.assign({}, S.g.motion); apply(); } }, el('i', { text: (CH.LEX[n].latin || (CH.DESIGNS[CH.LEX[n].design] || {}).latin || (CH.BASES[n] || {}).latin || ['', ''])[0] }), el('b', { text: BUILTIN.has(n) ? n : String((CH.DESIGNS[n] || {}).name || n).slice(0, 24) }));
+  function remember(d) {
+    try {
+      const had = Object.keys(CH.DESIGNS), key = CH.learn(d.name, d); if (!key) return;
+      const i = learned.findIndex(q => q.key === key); if (i >= 0) learned.splice(i, 1); learned.push({ key, d }); while (learned.length > 24) learned.shift();
+      store.set('chimera.learned', JSON.stringify(learned.map(q => q.d)));
+      if (!had.includes(key) && $('#bestiary').children.length) { $('#bestiary').append(beastBtn(key)); for (const id of ['#sp-a', '#sp-b']) $(id).append(el('option', { value: key, text: key })); }
+    } catch (e) { }
+  }
+  try { for (const d of JSON.parse(store.get('chimera.learned') || '[]')) { try { const key = CH.learn(d.name, d); if (key) learned.push({ key, d }); } catch (e) { } } } catch (e) { }
 
   // ── painting the panels
   const chip = (t, cls) => el('span', { class: 'chip ' + (cls || ''), text: t });
@@ -183,7 +174,7 @@ Description: ${JSON.stringify(text.slice(0, 600))}`;
   $('#ask').onclick = () => { const t = $('#prompt').value.trim(); if (t) askClaude(t); };
   const IDEAS = ['a three-headed wolf with bat wings', 'zebra-striped spider that moves like a crab', 'giant glowing blue centipede', 'tiny elephant with huge ears that trots', 'horse with a dragon tail and eagle wings', 'eight-legged giraffe', 'half shark half tiger', 'albino naga with a sail', 'six-legged leopard-spotted raptor, running fast', 'iridescent green beetle'];
   $('#ideas').append(...IDEAS.map(t => el('button', { class: 'idea', text: t, onclick: () => { $('#prompt').value = t; summon(t); } })));
-  $('#bestiary').append(...CH.presets.map(n => el('button', { class: 'beast', 'data-n': n, onclick: () => { S.note = null; S.spec = { base: n }; if (S.hold.skin && S.g) S.spec.skinP = Object.assign({}, S.g.skin); if (S.hold.motion && S.g) S.spec.motion = Object.assign({}, S.g.motion); apply(); } }, el('i', { text: (CH.LEX[n].latin || (CH.BASES[n] || {}).latin || ['', ''])[0] }), el('b', { text: n }))));
+  $('#bestiary').append(...CH.presets.map(beastBtn));
   $('#mutate').onclick = () => { S.spec = CH.mutate(S.spec, (S.seed = (S.seed * 16807 + 11) % 2147483647), 1); S.note = null; apply(); };
   // splice bench
   const opts = () => CH.presets.map(n => el('option', { value: n, text: n }));

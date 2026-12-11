@@ -417,13 +417,86 @@ CH.spliceBodies = function (A, B, picks) {
   if (o.limbs.some(l => l.kind === 'leg')) { delete o.float; if (o.habitat === 'water') o.habitat = 'both'; }
   return o;
 };
+// ───────────────────────── designer grammar ─────────────────────────
+// A whole creature as plain data: body plan, skin and motion, with nothing inherited from a built-in animal.
+// This is what Ask Claude returns, so every value is checked: unknown keys are dropped and numbers are clamped.
+const vN = (lo, hi, int) => ['n', lo, hi, int], vA = (lo, hi, n0, n1) => ['a', lo, hi, n0, n1], vNA = (lo, hi, n0, n1) => ['na', lo, hi, n0, n1], vE = (...v) => ['e', v], vB = ['b'], vO = f => ['o', f], vL = (item, max) => ['l', item, max], vHex = ['h'], v3 = vA(-1.5, 1.5, 3, 3);
+const vet = (v, s) => {
+  if (v == null) return undefined; const t = s[0];
+  if (t === 'n') { if (typeof v === 'boolean') v = v ? 1 : 0; v = +v; if (!isFinite(v)) return undefined; v = clamp(v, s[1], s[2]); return s[3] ? Math.round(v) : +v.toFixed(4); }
+  if (t === 'b') return !!v;
+  if (t === 'e') return s[1].includes(v) ? v : undefined;
+  if (t === 'h') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined;
+  if (t === 'a') { if (!Array.isArray(v)) return undefined; const o = v.map(Number).filter(isFinite).map(x => +clamp(x, s[1], s[2]).toFixed(4)); return o.length < s[3] ? undefined : o.slice(0, s[4]); }
+  if (t === 'na') return Array.isArray(v) ? vet(v, ['a', s[1], s[2], s[3], s[4]]) : vet(v, ['n', s[1], s[2]]);
+  if (t === 'o') { if (typeof v !== 'object' || Array.isArray(v)) return undefined; const o = {}; for (const k in s[1]) { const x = vet(v[k], s[1][k]); if (x !== undefined) o[k] = x; } return o; }
+  if (t === 'l') return Array.isArray(v) ? v.slice(0, s[2]).map(x => vet(x, s[1])).filter(x => x !== undefined) : undefined;
+};
+const LIMB_COMMON = { region: vE('torso', 'upper', 'tail', 'head'), at: vN(0, 1.5), side: vE('pair', 'mid'), hipW: vN(0, 1.3), fur: vN(0, 3) };
+const LIMB_S = {
+  leg: { segs: vA(.03, 3, 4, 4), r: vA(.008, .5, 5, 5), stance: vE('ungu', 'digi', 'planti', 'column', 'sprawl', 'arthro'), foot: vE('hoof', 'paw', 'pad', 'talon', 'tip'), yaw: vN(0, 180), drop: vN(-.2, 1), a: vN(5, 89), sprawl: vN(0, 1.4), claws: vN(0, .15), homeX: vN(-.5, .5), splay: vN(-.5, .5), pole: vE('fwd', 'back', 'up'), ext: vN(.3, .95) },
+  arm: { segs: vA(.03, 2.5, 3, 3), r: vA(.008, .4, 4, 4), dirs: vL(v3, 3), claw: vN(0, .6), bend: vN(-.5, 2), swing: vN(0, 1.5), lift: vN(-1, 1), up: vN(-1, 1), out: vN(-.5, 1.5), fwd: vN(-1, 1), act: vE('swing', 'hold', 'strike', 'reach'), every: vN(.8, 20), tuck: vN(0, 1), spines: vN(0, 8, 1), asp: vN(.4, 1.5) },
+  wing: { type: vE('feather', 'membrane'), segs: vA(.1, 3, 3, 3), chord: vN(.1, 1.5), r: vA(.005, .2, 4, 4), up: vN(0, 1) },
+  tentacle: { off: v3, yaw: vN(-180, 180), pitch: vN(-90, 90), dir: v3, n: vN(2, 10, 1), len: vN(.05, 3), r0: vN(.008, .3), r1: vN(.004, .2), curl: vN(-180, 180), curlAmp: vN(0, .5), anim: vE('sway', 'stiff', 'antenna', 'trunk', 'arm'), mat: vN(0, 1, 1), k: vN(.3, 1.5), open: vN(0, 1) },
+  fin: { len: vN(.05, 1), chord: vN(.05, .6), sweep: vN(0, 1.2), rise: vN(-1, .5), th: vN(.005, .04), up: vN(-1, 1) },
+};
+const BODY_S = vO({
+  scale: vN(.0004, 40), flesh: vN(.15, .5), float: vN(0, 3), habitat: vE('water'), gait: vE('fly', 'sidle', 'jet', 'hop'), flapAmp: vN(10, 70), flyLevel: vN(0, 1.5), tailLag: vN(0, .6), tailWhip: vN(0, 3), radial: vB, jet: vB, heads: vN(1, 5, 1), headFan: vN(0, 80),
+  swim: vO({ amp: vN(.05, .8), c0: vN(0, .3), n: vN(.3, 2), p: vN(1, 4), plane: vE('v') }),
+  torso: vO({ len: vN(.4, 8), segs: vN(2, 20, 1), r: vA(.03, 1.2, 2, 6), asp: vNA(.25, 2, 2, 6), pitch: vN(-20, 90), arch: vN(-15, 15), breath: vN(0, 1), fur: vN(0, 3.5), mane: vN(0, 5) }),
+  upper: vO({ len: vN(.1, 3), segs: vN(1, 6, 1), pitch: vN(0, 90), r: vA(.03, 1, 2, 6), asp: vNA(.25, 2, 2, 6), fur: vN(0, 3) }),
+  neck: vO({ len: vN(.02, 3), segs: vN(1, 8, 1), pitch: vN(-30, 90), pitch0: vN(-30, 90), curve: vN(-30, 30), r: vA(.02, .6, 2, 4), asp: vNA(.4, 2, 2, 4), fur: vN(0, 3), mane: vN(0, 5) }),
+  head: vO({ len: vN(.02, 1.2), r: vN(.02, .8), asp: vN(.4, 1.6), pitch: vN(-80, 30), taper: vN(.5, 1.2), jaw: vB, fur: vN(0, 3), none: vB,
+    eye: vO({ r: vN(.005, .25), fwd: vN(0, 1.1), up: vN(-.5, 1), side: vN(0, 1.1), look: vN(-1, 3), slit: vN(0, 1, 1), compound: vB }),
+    snout: vO({ len: vN(.02, 1.2), r0: vN(.02, .5), r1: vN(.01, .4), drop: vN(-.3, .8), asp: vN(.3, 1.6), beak: vB, hook: vN(0, .3), gape: vN(0, .8), mouth: vN(.2, 1.5), nostril: vB }),
+    ear: vO({ type: vE('point', 'round', 'flap'), len: vN(.02, .8), w: vN(.02, .6), out: vN(0, 1.2), at: vN(0, 1), th: vN(.005, .06) }),
+    horn: vO({ n: vN(1, 4, 1), len: vN(.03, 1.2), r: vN(.008, .08), at: vN(0, 1), out: vN(0, 1), back: vN(-.5, 1.5), curl: vN(-90, 90) }),
+    tusk: vO({ len: vN(.05, 1), r: vN(.01, .08), at: vN(.3, 1), down: vN(0, 1), fwd: vN(0, 1), curl: vN(-60, 60) }),
+    crest: vO({ from: vN(0, 1), to: vN(0, 1.2), h: vN(.02, .6) }) }),
+  tail: vO({ len: vN(.05, 4), segs: vN(1, 14, 1), pitch: vN(-90, 90), curl: vN(-220, 220), up: vN(-.5, .5), r: vA(.008, .8, 2, 4), asp: vNA(.1, 2, 2, 4), fur: vN(0, 3.5), tuft: vN(0, 3), k: vN(.3, 1.5), club: vN(.03, .5), sting: vN(.05, .8),
+    fin: vO({ type: vE('h', 'v'), len: vN(.05, .6), span: vN(.05, .8), notch: vN(0, .8), low: vN(0, 1) }) }),
+  dorsal: vL(vO({ type: vE('spines', 'fin', 'sail', 'shell', 'hump'), flat: vB, pair: vB, even: vB, back: vN(-1, 1.5), out: vN(0, 1.5), r: vN(.01, .6), asp: vN(.3, 2), region: vE('torso', 'tail', 'neck'), from: vN(0, 1), to: vN(0, 1), at: vN(0, 1), h: vN(.02, 2.5), len: vN(.05, .8), n: vN(1, 16, 1), sweep: vN(0, 1), w: vN(.3, 1.6) }), 6),
+  eyes: vL(vO({ at: vN(0, 1), r: vN(.01, .2), side: vN(0, 1), up: vN(-1, 1.1), look: vN(-1, 1), slit: vN(0, 1, 1), compound: vB }), 8),
+});
+const SKIN_S = vO({ surface: vE('fur', 'hide', 'scales', 'feathers', 'chitin', 'slick', 'stone'), pattern: vE('none', 'stripes', 'spots', 'rosettes', 'patches', 'bands', 'speckle', 'marble', 'dapple', 'blotch', 'diamonds'),
+  base: vHex, belly: vHex, pat: vHex, pat2: vHex, eye: vHex, keratin: vHex, glowC: vHex, head: vHex, tailC: vHex, bare: vHex,
+  glow: vN(0, 1), pulse: vN(0, 1), irid: vN(0, 1), gloss: vN(0, 1), counter: vN(0, 1), sharp: vN(0, 1), points: vN(0, 1), furLen: vN(0, 1), wrinkle: vN(0, 1), bump: vN(0, 1.5), scale: vN(.3, 4), contrast: vN(0, 1.5), warp: vN(0, 2), limbOnly: vN(0, 1), tailRings: vN(0, 1) });
+const MOTION_S = vO({ gait: vE('auto', 'walk', 'amble', 'pace', 'trot', 'gallop', 'bound', 'pronk', 'crawl', 'run', 'hop', 'tripod', 'wave', 'sidle', 'ring', 'fly', 'swim', 'slither', 'jet'), pace: vN(0, 1), arms: vN(0, 2), bounce: vN(0, 3), sway: vN(0, 3), twist: vN(0, 3), flex: vN(0, 3), lift: vN(0, 3), cadence: vN(.3, 3), tail: vN(0, 3), nod: vN(0, 3), headBob: vN(0, 1) });
+const word = (v, n, re) => typeof v === 'string' ? v.replace(re, '').trim().slice(0, n) : '';
+CH.vetDesign = function (d) {
+  if (!d || typeof d !== 'object') throw new Error('The design is not an object.');
+  const body = vet(d.body, BODY_S); if (!body || !body.torso || !body.torso.r) throw new Error('The design has no body.torso with a radius profile r.');
+  if (!body.torso.len) body.torso.len = 1; if (!body.torso.segs) body.torso.segs = 3; if (!body.scale) body.scale = .3;
+  if (body.head && !body.head.none) { if (!body.head.len) body.head.len = .3; if (!body.head.r) body.head.r = .2; }
+  for (const k of ['upper', 'neck', 'tail']) if (body[k] && !(body[k].len && body[k].r)) delete body[k];
+  if (body.neck && !body.neck.segs) body.neck.segs = 2; if (body.tail && !body.tail.segs) body.tail.segs = 4; if (body.upper && !body.upper.segs) body.upper.segs = 2;
+  if (body.dorsal) body.dorsal = body.dorsal.filter(q => q.type && q.h);
+  const limbs = [];
+  for (const l of Array.isArray(d.body.limbs) ? d.body.limbs.slice(0, 40) : []) {
+    const S = l && LIMB_S[l.kind]; if (!S) continue; const o = vet(l, vO(Object.assign({}, LIMB_COMMON, S))); o.kind = l.kind;
+    if (o.region === 'torso') delete o.region; if (o.region && !body[o.region]) continue;
+    if ((o.kind === 'leg' || o.kind === 'arm' || o.kind === 'wing') && !(o.segs && o.r)) continue;
+    if (o.kind === 'tentacle' && !(o.len && o.r0)) continue; if (o.kind === 'tentacle' && !o.r1) o.r1 = o.r0 * .5; if (o.kind === 'fin' && !(o.len && o.chord)) continue;
+    if (o.kind === 'leg' && !o.stance) o.stance = 'digi'; if (o.kind === 'leg' && !o.foot) o.foot = 'paw'; if (o.dirs && o.dirs.length !== 3) delete o.dirs;
+    if (o.dirs) { // segments that touch in the modelled pose would be skinned as one lump: keep every joint at least 55 degrees open (tuck folds it tighter in motion)
+      o.dirs = o.dirs.map(q => vlen(q) > .05 ? norm(q) : [0, -1, 0]);
+      for (let i = 0; i < 2; i++) for (let n = 0; n < 40 && dot(o.dirs[i], o.dirs[i + 1]) < -.57; n++) o.dirs[i + 1] = norm(madd(o.dirs[i + 1], o.dirs[i], .08).map((x, j) => x + (j === 0 ? .02 : 0)));
+      o.dirs = o.dirs.map(q => q.map(x => +x.toFixed(3))); }
+    limbs.push(o);
+  }
+  body.limbs = limbs;
+  const skin = vet(d.skin, SKIN_S) || {}; if (!skin.surface) skin.surface = 'hide'; if (!skin.pattern) skin.pattern = 'none'; if (!skin.base) skin.base = '#8a7a66';
+  const motion = vet(d.motion, MOTION_S) || {}; if (!motion.gait) motion.gait = 'auto';
+  const latin = Array.isArray(d.latin) ? d.latin.slice(0, 2).map(w => word(w, 24, /[^A-Za-z-]/g)).filter(Boolean) : [];
+  return { name: word(d.name, 40, /[^A-Za-z0-9 '-]/g) || 'creature', latin: latin.length === 2 ? latin : null, like: typeof d.like === 'string' && BASES[d.like] ? d.like : null, notes: word(d.notes, 400, /[<>]/g), body, skin, motion };
+};
 CH.resolve = function (spec) {
-  spec = spec || {}; let body, skin, motion, baseName, rootName;
+  spec = spec || {}; let body, skin, motion, baseName, rootName, dz = null;
   const sub = n => CH.resolve(typeof n === 'string' ? (LEX[n] ? Object.assign({ base: n }, {}) : { base: 'horse' }) : n);
   const lex = spec.base && LEX[spec.base] && LEX[spec.base] !== spec ? LEX[spec.base] : null;
-  if (lex && (lex.splice || lex.base !== spec.base || lex.body || lex.skin || lex.skinP || lex.mods || lex.add || lex.centaur || lex.naga || lex.motion)) {
+  if (lex && (lex.design || lex.splice || lex.base !== spec.base || lex.body || lex.skin || lex.skinP || lex.mods || lex.add || lex.centaur || lex.naga || lex.motion)) {
     // a named creature is itself a spec; layer the caller's spec over it
-    const m = { base: lex.base, splice: lex.splice, picks: lex.picks, grafts: spec.grafts, body: lex.body, centaur: lex.centaur || spec.centaur, naga: lex.naga, latin: spec.latin || lex.latin, skinDonor: spec.skinDonor || (typeof lex.skin === 'string' ? lex.skin : undefined), skinP: Object.assign({}, spec.skinDonor ? null : lex.skinP, spec.skinP), _user: spec._user || { add: spec.add || {}, mods: spec.mods || {}, skin: !!(spec.skinDonor || (spec.skinP && (spec.skinP.pattern || spec.skinP.base || spec.skinP.surface || spec.skinP.glow))) }, mods: Object.assign({}, lex.mods), add: Object.assign({}, lex.add, spec.add), motion: Object.assign({}, lex.motion, spec.motion), motionDonor: spec.motionDonor, bodyP: spec.bodyP, _name: spec.base };
+    const m = { base: lex.base, design: lex.design, splice: lex.splice, picks: lex.picks, grafts: spec.grafts, body: lex.body, centaur: lex.centaur || spec.centaur, naga: lex.naga, latin: spec.latin || lex.latin, skinDonor: spec.skinDonor || (typeof lex.skin === 'string' ? lex.skin : undefined), skinP: Object.assign({}, spec.skinDonor ? null : lex.skinP, spec.skinP), _user: spec._user || { add: spec.add || {}, mods: spec.mods || {}, skin: !!(spec.skinDonor || (spec.skinP && (spec.skinP.pattern || spec.skinP.base || spec.skinP.surface || spec.skinP.glow))) }, mods: Object.assign({}, lex.mods), add: Object.assign({}, lex.add, spec.add), motion: Object.assign({}, lex.motion, spec.motion), motionDonor: spec.motionDonor, bodyP: spec.bodyP, _name: spec.base };
     for (const k in spec.mods || {}) m.mods[k] = (m.mods[k] && k !== 'flesh' ? m.mods[k] : 1) * spec.mods[k];
     if (lex.base === spec.base) { delete m.base; m._root = spec.base; }
     const g = CH.resolve(m); g.spec = spec; return g;
@@ -433,6 +506,10 @@ CH.resolve = function (spec) {
     body = CH.spliceBodies(a.body, b.body, picks); baseName = spec._name || (a.name + '–' + b.name); rootName = a.root;
     skin = clone(picks.skin === 'B' ? b.skin : a.skin); motion = clone(picks.motion === 'B' ? b.motion : a.motion); if (picks.motion !== 'A' && picks.motion !== 'B') motion.gait = 'auto';
     if (picks.skinFront === 'B') { skin.surface2 = b.skin.surface; skin.base2 = b.skin.head || b.skin.base; skin.split = 'chest'; }
+  } else if (spec.design) {
+    // a designed creature stands on its own: nothing is inherited from a built-in animal
+    dz = CH.vetDesign(typeof spec.design === 'string' ? (CH.DESIGNS || {})[spec.design] : spec.design);
+    body = dz.body; skin = dz.skin; motion = dz.motion; baseName = spec._name || dz.name; rootName = dz.like || 'horse';
   } else {
     const root = BASES[spec._root || spec.base] ? (spec._root || spec.base) : 'horse', B0 = BASES[root]; baseName = spec._name || root; rootName = root;
     body = clone(B0.body); skin = clone(B0.skin); motion = clone(B0.motion);
@@ -451,9 +528,9 @@ CH.resolve = function (spec) {
   if (spec.motionDonor) { const d = CH.resolve({ base: spec.motionDonor }); motion = Object.assign({}, d.motion); }
   Object.assign(motion, spec.motion);
   if (add.wings && spec.motion && !spec.motion.gait && /^(fly)$/.test(motion.gait)) motion.gait = 'auto';
-  const lat = latinName(rootName, spec, body, skin);
+  const lat = latinName(rootName, dz && dz.latin && !spec.latin ? Object.assign({}, spec, { latin: dz.latin }) : spec, body, skin);
   if (spec.splice && !spec.latin) { const a = sub(spec.splice[0]), b = sub(spec.splice[1]); lat[0] = a.latin[0]; lat[1] = b.latin[0].toLowerCase().replace(/(us|a|is|o|on|um|es|e)$/, '') + 'oides'; }
-  return { name: baseName, root: rootName, latin: lat, body, skin, motion, spec };
+  return { name: baseName, root: rootName, latin: lat, body, skin, motion, spec, notes: dz ? dz.notes : '' };
 };
 CH.mutate = function (spec, seed, amt) {
   const r = rng(seed), s = clone(spec), j = (v, a) => (v || 1) * Math.exp((r() - .5) * 2 * a * amt); s.mods = s.mods || {}; s.skinP = s.skinP || {};

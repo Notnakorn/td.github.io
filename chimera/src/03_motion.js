@@ -192,6 +192,23 @@ CH.makeMotion = function (rig, mo) {
   }
   function poseArm(l, ph, t) {
     const A = D[l.attach], lg = legs.find(q => q.side === l.side) || legs[0]; let sw = 0;
+    const act = l.spec.act || 'swing';
+    if (act !== 'swing') {
+      // Limbs that are held rather than swung: a mantis' forelegs, a scorpion's pincers, a theropod's small arms.
+      // They ride the body and act on their own clock. A strike straightens the folded limb forward, grips, and folds back.
+      if (!l.th) l.th = l.bones.map(b => { const d = sub(rig.bones[b].tail, rig.bones[b].head); return Math.atan2(d[1], Math.hypot(d[0], d[2]) * (d[0] < 0 ? -1 : 1)); });
+      const T = l.spec.every || (act === 'reach' ? 4 : 5), tau = M.mode === 'contort' ? frac(ph) * T : (((t + (act === 'reach' && l.side < 0 ? T / 2 : 0)) % T) + T) % T, wrap = x => x - TAU * Math.round(x / TAU);
+      let k = 0, grip = 0, aim = [.2, -.08, -.42];
+      if (act === 'strike') { k = tau < .12 ? sstep(0, .12, tau) : tau < .32 ? 1 : 1 - sstep(.32, 1, tau); grip = sstep(.14, .26, tau) * (1 - sstep(.32, 1, tau)); k -= .1 * sstep(T - .5, T - .1, tau) * (1 - sstep(T - .1, T, tau)); }
+      else if (act === 'reach') { k = .55 * Math.pow(.5 - .5 * Math.cos(TAU * Math.min(1, tau / 2.2)), 2); grip = sstep(.9, 1.3, tau) * (1 - sstep(1.3, 2.2, tau)); aim = [.05, -.3, -.6]; }
+      const d0 = wrap(aim[0] - l.th[0]), d1 = wrap(aim[1] - l.th[1]), d2 = wrap(aim[2] - l.th[2]);
+      const idle = mo.alive ? .035 * Math.sin(t * 1.1 + l.side) : 0, bob = M.mode === 'gait' && lg ? -.05 * legState(frac(ph + lg.off), M.beta).fx : 0;
+      D[l.bones[0]] = m3mul(A, m3mul(RZ(d0 * k + idle + bob), RX(l.side * (l.spec.lift ?? 0) * (1 - k))));
+      D[l.bones[1]] = m3mul(D[l.bones[0]], RZ((d1 - d0) * k - idle * .6));
+      const f2 = wrap(l.th[2] - l.th[1]), tuck = (l.spec.tuck || 0) * ((f2 < 0 ? -1 : 1) * 2.95 - f2) * (1 - Math.min(1, Math.max(k, 0) * 1.6));   // modelled open, carried folded
+      D[l.bones[2]] = m3mul(D[l.bones[1]], RZ((d2 - d1) * k * (1 - .7 * grip) + tuck + (act === 'reach' ? -.5 * grip : 0)));
+      l.bones.forEach(attach); return;
+    }
     if (M.mode === 'gait' && lg) sw = -legState(frac(ph + lg.off), M.beta).fx * 2;
     if (M.mode === 'contort') sw = 2 * Math.sin(TAU * ph + l.side);
     const amp = .5 * mo.arms * (G.bob < 0 && M.mode === 'gait' ? 1.5 : 1) * (l.spec.swing ?? 1), run = M.mode === 'gait' && G.bob < 0 ? .9 : 0;
