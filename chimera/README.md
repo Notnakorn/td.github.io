@@ -49,22 +49,30 @@ Limbs that are not walked on are arms with a behaviour: `swing`, `hold`, `strike
 
 ## The head stage: eyes
 
-Eyes are modelled, not painted, and there are five kinds, because animals do not share one eye:
+Eyes are modelled, not painted, and built from looked-up anatomy rather than one recipe for every animal.
 
 | kind | who | what is built |
 | --- | --- | --- |
-| `lidded` | mammals, birds, frogs, most reptiles | an eyeball behind a lid shell with an almond opening; the upper lid comes down in a blink |
-| `lidless` | fish, snakes, geckos, octopus | a bare, unblinking dome with a bright ring round the pupil |
+| `lidded` | mammals, birds, frogs, most reptiles | a globe in a socket; the lids are the animal's own skin with an almond cut between them, and the upper lid comes down in a blink |
+| `lidless` | fish, snakes, geckos, octopus | a bare, unblinking eye flush with the head |
 | `simple` | spiders, scorpions, centipedes | glossy dark beads, as many pairs as the animal has (`rows`) |
-| `compound` | insects, crabs | a faceted dome with a pseudopupil: the dark patch that always seems to look back at the viewer |
-| `turret` | chameleons | a scaly cone with a pinhole that swivels with the eye; the two eyes move independently and now and then converge forward |
+| `compound` | insects, crabs | a faceted dome with a pseudopupil |
+| `turret` | chameleons | a scaly cone with a pinhole that swivels with the eye; the two eyes move independently |
 
-Pupils are `round`, `slit` (vertical) or `bar` (horizontal). When a creature does not say, the kind follows from its body: arthropods get beads or facets, limbless animals get lidless eyes, hoofed animals a bar pupil.
+What the lidded eye takes from the literature:
 
-- Every eye is first seated: walked out along its gaze until it lies just under the skin. Before this, an eye specified inside the head (the tiger's and the wolf's were) was never visible.
-- `M.face(t)` gives gaze and blink as a pure function of time. Attention comes in fixations: the eyes jump to a new target, the head follows a moment later, and the eyes settle back to centre as it arrives.
-- Eyes are part of the anatomy check that runs on every designed creature (`CH.checkDesign`): it reports their count, kind, pupil, size and direction, and sends back for correction a head with no eyes, eyes too large or too small for the head, eyes that overlap or were placed deep inside the head, an eyeball on an arthropod, or an arachnid with a single pair.
-- The exported GLB still carries painted eyes in its vertex colours; the modelled eyes are not exported.
+- **Sockets.** The eye sits in an orbit, a cavity in the skull. Here the socket is a dimple pressed into the flesh field itself (`CH.setDimples`, and the same term in the vertex shader), so the skin flows into it and the lids carry the animal's own pattern and fur. `set` gives the depth: about 0.1 for grazers with prominent eyes, 0.3 for cats and dogs, 0.55 for hawks and eagles, whose bony supraorbital ridge shades the eye (owls have none). Frogs use a negative value and carry the eye above the skull under a lid dome.
+- **Facing.** `look` is the tangent of the orbit convergence angle. Measured values: cat 66.3 degrees, human 79.3, ferret 35.3, rabbit 20 (table in PMC6632579); a dog's orbital axis lies about 20 degrees off the midline (Gelatt). The tiger and wolf were at 42 and 39 degrees and have been corrected.
+- **Size.** `r` is half the opening between the lids, and the globe behind it is only a little larger (a horse's globe is about 38 mm long). Animals show almost no white, so what lies beyond the iris is dark.
+- **Pupils.** `round`, `slit` (vertical, ambush hunters) or `bar` (horizontal, grazers with lateral eyes), after Banks et al. 2015 (PMC4643806).
+
+Other notes:
+
+- Every eye is first seated: walked out along its gaze, or to the nearest skin when the gaze would leave the head far away, until it lies just under the surface.
+- `M.face(t)` gives gaze and blink as a pure function of time; the eyes jump first and the head follows.
+- Eyes are part of the anatomy check on every designed creature (`CH.checkDesign`): count, kind, pupil, size, facing and depth are reported, and missing, oversized, tiny, overlapping, buried or wrong-kind eyes are sent back for correction.
+- Not looked up: where along the skull each animal carries its eyes, and eye size per species beyond the horse. Those still come from the original designs.
+- The exported GLB still carries painted eyes in its vertex colours; sockets are in its geometry, the modelled eyes are not.
 
 ## Motion lab
 

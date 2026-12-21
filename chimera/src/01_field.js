@@ -98,6 +98,8 @@ function primEval(P, o, x, y, z, K0) {
 // Radius-relative soft union: hard min inside a part (no joint bulge along a chain),
 // log-sum-exp across parts in units of each part's own blend radius.
 let fD = 0, fGx = 0, fGy = 1, fGz = 0;
+// Dimples: places where the surface is pressed inward (eye sockets). Each is [x, y, z, 1/sigma^2, depth].
+let DIM = null; CH.setDimples = d => { DIM = d && d.length ? d : null; };
 function fieldAt(P, ids, n, x, y, z, K0) {
   let sum = 0, ks = 0, gx = 0, gy = 0, gz = 0, cur = -1, bd = 1e9, bk = 1, bgx = 0, bgy = 1, bgz = 0;
   for (let i = 0; i < n; i++) {
@@ -113,6 +115,7 @@ function fieldAt(P, ids, n, x, y, z, K0) {
   if (sum < 1e-30) { fD = 1e3; fGx = 0; fGy = 1; fGz = 0; return; }
   fD = -Math.log(sum) * (ks / sum);
   const gl = Math.hypot(gx, gy, gz) || 1; fGx = gx / gl; fGy = gy / gl; fGz = gz / gl;
+  if (DIM) for (const m of DIM) { const dx = x - m[0], dy = y - m[1], dz = z - m[2], q = (dx * dx + dy * dy + dz * dz) * m[3]; if (q < 9) { const e = m[4] * Math.exp(-q), k = 2 * e * m[3]; fD += e; let ax = fGx - k * dx, ay = fGy - k * dy, az = fGz - k * dz; const l = Math.hypot(ax, ay, az) || 1; fGx = ax / l; fGy = ay / l; fGz = az / l; } }
 }
 CH.fieldAt = (P, ids, n, x, y, z, K0) => { fieldAt(P, ids, n, x, y, z, K0); return [fD, fGx, fGy, fGz]; };
 CH.project = (P, ids, n, p, K0, iters, maxStep) => {

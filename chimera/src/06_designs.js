@@ -3,7 +3,15 @@
 // nothing is inherited from a built-in animal. Adding one here adds it to the bestiary and to the prompt reader.
 BASES.crab.body.eyes.forEach(e => { e.kind = 'compound'; });                 // stalked faceted eyes, not a spider's beads
 BASES.octopus.body.eyes.forEach(e => { e.pupil = 'bar'; });                   // the famous horizontal slot
-BASES.orca.body.head.eye.kind = 'lidded';                                     // a mammal: it has lids, though it lives among fish
+BASES.orca.body.head.eye.kind = 'lidded';
+// Which way eyes face, from measured orbit convergence (the angle of the socket to the skull's long axis; look = its tangent):
+// cat 66.3 degrees, human 79.3, ferret 35.3, rabbit 20 (Bosten et al. table, PMC6632579); a dog's orbital axis lies about 20 degrees
+// off the midline (Gelatt). The tiger's and wolf's eyes were at 42 and 39 degrees: pointing far too much to the side.
+Object.assign(BASES.tiger.body.head.eye, { look: 2.28, side: .5, fwd: .78 });
+Object.assign(BASES.wolf.body.head.eye, { look: 2.75, side: .52, fwd: .76 });
+// Hawks and eagles carry the eye deep under a bony brow, the supraorbital ridge, which gives them their fierce look; owls have none.
+Object.assign(BASES.eagle.body.head.eye, { look: 1.4, set: .55 });
+BASES.ant.skin.eye = '#1c0f08'; BASES.crab.skin.eye = '#141010'; BASES.shark.skin.eye = BASES.shark.skin.eye || '#1a2026'; BASES.orca.skin.eye = BASES.orca.skin.eye || '#1a1410';   // insect and crab eyes are dark, not amber                                     // a mammal: it has lids, though it lives among fish
 const DESIGNS = CH.DESIGNS = {
   chameleon: {
     name: 'chameleon', latin: ['Chamaeleo', 'calyptratus'], like: 'lizard',
@@ -52,7 +60,7 @@ const DESIGNS = CH.DESIGNS = {
       scale: .04,
       torso: { len: 1, segs: 3, r: [.3, .42, .36], asp: [.75, .8, .78], pitch: 20, breath: .5 },
       neck: { len: .08, segs: 1, pitch: 8, r: [.3, .3] },
-      head: { len: .4, r: .34, asp: .62, pitch: -16, jaw: true, snout: { len: .2, r0: .28, r1: .18, drop: .12, asp: .5, mouth: 1.2, nostril: true }, eye: { kind: 'lidded', pupil: 'bar', r: .11, fwd: .4, up: .55, side: .78, look: .25 } },
+      head: { len: .4, r: .34, asp: .62, pitch: -16, jaw: true, snout: { len: .2, r0: .28, r1: .18, drop: .12, asp: .5, mouth: 1.2, nostril: true }, eye: { kind: 'lidded', pupil: 'bar', set: -.55, r: .1, fwd: .4, up: .55, side: .78, look: .25 } },
       limbs: [
         { kind: 'leg', at: .9, segs: [.36, .36, .16, .12], r: [.09, .065, .05, .045, .04], stance: 'sprawl', yaw: 50, foot: 'pad', hipW: .8, drop: .35, ext: .85 },
         { kind: 'leg', at: .08, segs: [.52, .55, .3, .24], r: [.17, .1, .06, .05, .04], stance: 'sprawl', yaw: 100, foot: 'pad', hipW: .85, drop: .3, ext: .32 },
@@ -101,10 +109,12 @@ body.torso {len, segs (bones, 2-20), r (rear -> front), asp, pitch (0 horizontal
 body.upper {len, segs, pitch, r (base -> top), asp}: a second trunk section rising from the front of the torso: a centaur's human torso, a mantis' long raised prothorax. Limbs with region "upper" grow from it.
 body.neck {len, segs, pitch (angle above horizontal the neck points), pitch0 (same at its base), curve, r, asp}
 body.head {len, r, asp, pitch (negative = nose down), taper, jaw (false = no lower jaw),
-  eye {kind, pupil, r, fwd (0 back -> 1 front of the head), up, side (0 centre -> 1 on the cheek), look (0 sideways, 1 forward), rows},
+  eye {kind, pupil, set, r, fwd (0 back -> 1 front of the head), up, side (0 centre -> 1 on the cheek), look, rows},
     kind: lidded (mammals, birds, frogs, most reptiles: an eyeball behind lids that blink) | lidless (fish, snakes, geckos, octopus: a round unblinking eye flush with the head) | compound (insects, crabs, shrimps: a faceted dome) | simple (spiders, scorpions, centipedes: small glossy beads, several pairs) | turret (chameleons: a scaly cone with a pinhole, each eye swivelling on its own)
     pupil: round (most animals) | slit (vertical: small cats, foxes, crocodiles, vipers, geckos) | bar (horizontal: horses, goats, sheep, deer, toads, octopus)
-    Eyes follow the animal's life. Hunters look forward (look 0.8 to 3, eyes on the front of the face); the hunted look sideways (look 0.3 to 0.5, side near 1) and so do most fish, birds and lizards. r is normally 0.1 to 0.3 of head.r, larger in night animals, owls and frogs.
+    look: how far forward the eyes face = the tangent of the orbit convergence angle. Measured angles: rabbit 20 degrees (look 0.36), ferret 35 (0.7), cat 66 (2.3), dog about 70 (2.7), human 79 (5), owl 81. Hunters face forward and carry the eyes on the front of the face (smaller side); grazers, most fish, lizards and small birds face sideways (look 0.3 to 0.5, side near 1).
+    set: how deep a lidded eye sits. -0.6 bulging above the head (frogs), 0.1 nearly flush and prominent (horses, rabbits, deer), 0.3 set in a socket (cats, dogs, people), 0.55 deep under a brow ridge (eagles, hawks; owls have no ridge: 0.2). Left out, it follows look.
+    r is the visible eye, half the length of the opening between the lids; the eyeball behind it is only a little larger. Normally 0.1 to 0.3 of head.r, larger in night animals, owls and frogs.
     rows: for more than one pair give [fwd, up, side, r] per pair instead of r/fwd/up/side (side 0 = one eye on the midline). A spider has four pairs.
   snout {len, r0 (base), r1 (tip), drop, asp, beak (true = keratin beak), hook, nostril}, ear {type point|round|flap, len, w, out}, horn {n 1|2|4, len, r, at, out, back, curl}, tusk {len, r, curl, down, fwd}, crest {from, to, h}}
 body.tail {len, segs, r (base -> tip), asp, pitch (negative droops, positive raised), curl (bend along its length, positive curls up: pitch 40 + curl 180 arches forward over the back like a scorpion), fin {type "v" fish | "h" whale, len, span, notch}, club (radius), sting (length), fur}
@@ -169,7 +179,7 @@ CH.checkDesign = function (d) {
       const E = rig.eyes.filter(e => e.up), hd = v.body.head && !v.body.head.none ? v.body.head : null, PUP = ['round', 'vertical slit', 'faceted', 'horizontal bar'];
       if (hd && !E.length) out.problems.push('The head has no eyes. Give head.eye (kind, r, fwd, up, side, look), or body.eyes for eyes carried on the body.');
       if (E.length) { const e0 = E[0], rel = e0.r / (hd ? hd.r : v.body.torso.r[0]), kinds = [...new Set(E.map(e => e.kind))], iris = e0.kind === 'lidded' || e0.kind === 'lidless' || e0.kind === 'turret';
-        out.facts.push(`${E.length} ${kinds.join(' and ')} eye${E.length > 1 ? 's' : ''}${iris ? ', ' + PUP[e0.slit] + ' pupil' : ''}, ${(rel * 100).toFixed(0)}% of the head's half-width, set ${Math.round(Math.acos(clamp(e0.dir[0], -1, 1)) * 57.3)} degrees off straight ahead`);
+        out.facts.push(`${E.length} ${kinds.join(' and ')} eye${E.length > 1 ? 's' : ''}${iris ? ', ' + PUP[e0.slit] + ' pupil' : ''}, ${(rel * 100).toFixed(0)}% of the head's half-width, facing ${90 - Math.round(Math.acos(clamp(e0.dir[0], -1, 1)) * 57.3)} degrees forward of sideways (measured: rabbit 20, cat 66, dog 70, human 79)${e0.kind === 'lidded' ? ', ' + (e0.set < -.05 ? 'bulging' : e0.set < .2 ? 'nearly flush' : e0.set < .45 ? 'set in a socket' : 'deep under a brow') : ''}`);
         if (hd && rel > .6) out.problems.push(`The eyes are ${(rel * 100).toFixed(0)}% of the head's half-width, which is too large. Most animals are at 10 to 30%; frogs, owls and tarsiers reach about 45%. Lower eye.r.`);
         if (hd && rel < .05) out.problems.push(`The eyes are ${(rel * 100).toFixed(0)}% of the head's half-width, too small to be seen. Most animals are at 10 to 30%. Raise eye.r.`);
         let hit = false, deep = 0; for (let i = 0; i < E.length; i++) { deep = Math.max(deep, vlen(sub(E[i].c, E[i].spec)) / E[i].r); for (let j = i + 1; j < E.length; j++) if (vlen(sub(E[i].c, E[j].c)) < (E[i].r + E[j].r) * .95) hit = true; }

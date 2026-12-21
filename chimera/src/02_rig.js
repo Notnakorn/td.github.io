@@ -120,7 +120,9 @@ CH.buildRig = function (body) {
     const rows = ey.rows || [[ey.fwd ?? .6, ey.up ?? .3, ey.side ?? .85, ey.r]];
     for (const [f, u, s, r] of rows) for (const sd of (s === 0 ? [0] : [-1, 1])) {
       const c = at3(H.len * f, rY * u, sd * H.r * s); cap(hb, c, c, r, r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sHead(f * H.len / Lhead) });
-      { const kind = eyeKind(ey); eyes.push({ c, r: r * 1.04, dir: norm(add(add(mul(side, sd), mul(hd, ey.look ?? .45)), mul(up, .12))), bone: hb, up: up.slice(), kind, given: !!ey.kind, lid: kind === 'lidded' ? 1 : 0, slit: eyeCode(ey, kind), spec: c.slice() }); }
+      { const kind = eyeKind(ey); eyes.push({ c, r: r * 1.04, dir: norm(add(add(mul(side, sd), mul(hd, ey.look ?? .45)), mul(up, .12))), bone: hb, up: up.slice(), kind, given: !!ey.kind, lid: kind === 'lidded' ? 1 : 0, slit: eyeCode(ey, kind), spec: c.slice(),
+        // how deep the eye sits: forward-facing hunters carry theirs in sockets, wide-angle grazers nearly flush
+        set: ey.set ?? (kind === 'lidded' ? clamp(.08 + .11 * Math.min(ey.look ?? .45, 2.6), .08, .38) : 0) }); }
     }
     const er = H.ear;
     if (er) for (const sd of [-1, 1]) {
@@ -293,7 +295,9 @@ CH.buildRig = function (body) {
       // If the gaze leaves the head a long way off (eyes on top of a flat skull: frog, crocodile, scorpion), take the nearest skin
       // instead and turn the eye to look out of it.
       if (vlen(sub(p, e.c)) > e.r * 4) { p = walk(grad); const n = grad(p); if (dot(n, e.dir) < .65) e.dir = norm(madd(e.dir, n, .9)); }
-      e.c = p; } }
+      e.c = p; }
+    // A lidded eye sits in a socket pressed into the skull: shallow for grazers, deep for hunters and deepest under a hawk's brow.
+    rig.dimples = eyes.filter(e => e.up && e.kind === 'lidded' && e.set > 0).map(e => { const s = madd(e.c, e.dir, e.r * .25), sg = e.r * 1.5; e.dip = e.r * (e.set * 1.6 + .12); return [s[0], s[1], s[2], 1 / (sg * sg), e.dip, e.bone]; }); }
   return rig;
 };
 

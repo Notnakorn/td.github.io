@@ -86,9 +86,10 @@ CH.skin = function (rig, m) {
 CH.build = function (body, q) {
   q = q || {}; const t0 = Date.now();
   const vb = q.verts || 32000, rig = CH.buildRig(body); rig.tauW = q.tauW; rig.density = q.density; CH.fit(rig, q.nodes || 1.3e6, vb);
-  let m = CH.mesh(rig.P, rig.nP, rig.K0, rig.h);
+  CH.setDimples(rig.dimples); let m; try {
+  m = CH.mesh(rig.P, rig.nP, rig.K0, rig.h);
   if (m.pos.length / 3 > vb * 1.3) { CH.thicken(rig, rig.h * Math.sqrt(m.pos.length / 3 / (vb * 1.05))); m = CH.mesh(rig.P, rig.nP, rig.K0, rig.h); }
-  const geo = CH.skin(rig, m);
+  var geo = CH.skin(rig, m); } finally { CH.setDimples(null); }
   rig.stats = { verts: geo.V, tris: geo.idx.length / 3, bones: rig.bones.length, prims: rig.nP, nodes: m.nodes, h: rig.h, ms: Date.now() - t0 };
   return { rig, geo };
 };
