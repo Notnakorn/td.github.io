@@ -207,7 +207,6 @@ const LEX = CH.LEX = {
   wolf: P2('wolf'), dog: P2('wolf', { skinP: { base: '#a8794a', belly: '#e9d9bf', pattern: 'none' }, latin: ['Canis', 'familiaris'] }), fox: P2('wolf', { mods: { size: .5, tail: 1.4, legs: .85 }, skinP: { pattern: 'none', base: '#c8581e', belly: '#f1ebe1', pat: '#1c1614', points: .8 }, latin: ['Vulpes', 'vulpes'] }), hound: P2('wolf'),
   bear: P2('wolf', { mods: { girth: 1.45, legs: .85, tail: .15, head: 1.15, size: 1.6 }, body: { head: { ear: { type: 'round', len: .05, w: .04 } }, limbs: { 0: { stance: 'planti', a: 14, ext: .9, off: 46, fold: 8, gam: .35 }, 1: { stance: 'planti', a: 60, ext: .9, off: 20, fold: 20, gam: .6 } } }, skinP: { pattern: 'none', base: '#4a3020', belly: '#553a28', furLen: .5 }, motion: { gait: 'walk', sway: 1.6 }, latin: ['Ursus', 'arctos'] }),
   lizard: P2('lizard'), komodo: P2('lizard'), monitor: P2('lizard'), gecko: P2('lizard', { mods: { size: .12, head: 1.2 }, skinP: { base: '#7fae4a', belly: '#e3e7c4', pat: '#d0622b', pattern: 'spots' } }),
-  crocodile: P2('lizard', { mods: { size: 1.7, girth: 1.1 }, body: { habitat: 'both', head: { snout: { len: .42, r0: .07, r1: .05 } }, tail: { asp: [1, 1.7], r: [.14, .02] }, dorsal: [{ type: 'spines', region: 'tail', from: .1, to: .9, n: 10, h: .05, flat: 1, pair: 0 }, { type: 'spines', region: 'torso', from: .1, to: .9, n: 7, h: .03, flat: 1, pair: 1, out: 1 }] }, skinP: { base: '#4d5536', belly: '#c9c392', pat: '#262b1b', pattern: 'blotch' }, latin: ['Crocodylus', 'niloticus'] }), alligator: P2('lizard', { mods: { size: 1.5 }, body: { head: { snout: { len: .34, r0: .08, r1: .065 } }, tail: { asp: [1, 1.7] } }, skinP: { base: '#33382a', belly: '#b9b58c' } }),
   salamander: P2('lizard', { mods: { size: .14 }, skin: 'dartfrog', skinP: { base: '#141210', pat: '#f2c21b', pattern: 'blotch' }, latin: ['Salamandra', 'salamandra'] }),
   raptor: P2('raptor'), velociraptor: P2('raptor', { mods: { size: .55 } }), dinosaur: P2('raptor'),
   trex: P2('raptor', { mods: { size: 4.2, head: 1.9, girth: 1.25, neck: .7 }, body: { limbs: { 1: { segs: [.1, .09, .05], r: [.03, .025, .02, .015] } } }, skinP: { base: '#5d5136', belly: '#b9a877', pat: '#2e2718', pattern: 'blotch' }, motion: { gait: 'walk', bounce: .8 }, latin: ['Tyrannosaurus', 'rex'] }), tyrannosaurus: 'trex', rex: 'trex',
@@ -216,7 +215,7 @@ const LEX = CH.LEX = {
   phoenix: P2('eagle', { mods: { size: 1.6, tail: 1.6 }, skin: 'ember', skinP: { surface: 'feathers', base: '#c8341a', belly: '#f0a11f', pat: '#ffd24a', head: null, tailC: '#ffb52b', glow: .6 }, latin: ['Phoenix', 'immortalis'] }),
   bat: P2('bat'), dragon: P2('dragon'), wyvern: P2('dragon', { body: { limbs: { 1: null, 0: { at: .16, homeX: .16 } }, torso: { pitch: 16 } }, latin: ['Draco', 'bipes'] }), drake: P2('dragon', { body: { limbs: { 2: null } } }),
   snake: P2('snake'), python: P2('snake'), serpent: P2('snake'), cobra: P2('snake', { skinP: { pattern: 'bands', base: '#3a3327', pat: '#c9b98a' } }), viper: P2('snake', { skinP: { base: '#6f7d3b', pat: '#2c3518' } }),
-  eel: P2('snake', { body: { habitat: 'water', float: .9, swim: { c0: .35, p: 1, n: 1.5, amp: .3 }, tail: { asp: [1, 2.2] } }, skinP: { surface: 'slick', pattern: 'none', base: '#3d4a35', belly: '#b9b98a' }, motion: { gait: 'swim' }, latin: ['Anguilla', 'anguilla'] }), worm: P2('snake', { skinP: { surface: 'slick', pattern: 'bands', base: '#b5766c', pat: '#9c5f57', scale: 3 }, body: { head: { eye: { r: .001 } } } }),
+  worm: P2('snake', { skinP: { surface: 'slick', pattern: 'bands', base: '#b5766c', pat: '#9c5f57', scale: 3 }, body: { head: { eye: { r: .001 } } } }),
   shark: P2('shark'),
   orca: P2('orca'), 
   spider: P2('spider'), tarantula: P2('spider'), ant: P2('ant'), beetle: P2('ant', { mods: { size: 6, girth: 1.5 }, body: { dorsal: [{ type: 'shell', len: 2.3, r: .5, asp: .6 }], head: { horn: { n: 1, len: .6, r: .07, back: -.6, curl: -50, at: .7 } }, tail: { len: 1.2 } }, skin: 'ladybird', skinP: { pattern: 'none', base: '#1c2a1e', irid: .8 }, latin: ['Dynastes', 'hercules'] }), insect: P2('ant'),
@@ -391,7 +390,7 @@ function centaurize(b) {
   const T = b.torso, rc = prof(T.r, 1);
   b.upper = { len: .62, segs: 4, pitch: 84, r: [rc * .66, rc * .6, rc * .98, rc * .36], asp: [.9, .78, .52, .95], fur: 0 };
   b.neck = { len: .16, segs: 1, pitch: 84, pitch0: 84, r: [.052, .046], fur: 0 };
-  b.head = { len: .2, r: .072, asp: 1.2, pitch: 0, taper: 1, fur: 0, snout: { len: .03, r0: .05, r1: .036, asp: 1.2, drop: .7, nostril: false }, eye: { r: .012, fwd: .84, up: .1, side: .5, look: 3 }, ear: { type: 'round', len: .028, w: .02, out: 1.2, at: .5 } };
+  b.head = { plan: 'human', len: .2, r: .072, asp: 1.2, pitch: 0, taper: 1, fur: 0, snout: { len: .03, r0: .05, r1: .036, asp: 1.2, drop: .7, nostril: false }, eye: { r: .012, fwd: .84, up: .1, side: .5, look: 3 }, ear: { type: 'round', len: .028, w: .02, out: 1.2, at: .5 } };
   b.limbs.push({ kind: 'arm', region: 'upper', at: .7, segs: [.3, .27, .1], r: [.056, .046, .037, .03], hipW: .95, up: 0, out: .42, bend: .35, fur: 0 }); return b;
 }
 function nagaize(b) {
@@ -400,7 +399,7 @@ function nagaize(b) {
   b.torso = { len: .5, segs: 2, pitch: 76, r: [r, r * .82, r * .8], asp: [1, .85, .78] };
   b.upper = { len: .6, segs: 4, pitch: 86, r: [r * .8, r * .74, r * 1.1, r * .4], asp: [.8, .7, .52, .95] };
   b.neck = { len: .14, segs: 1, pitch: 86, pitch0: 86, r: [.06, .055] };
-  b.head = { len: .24, r: .09, asp: 1.15, pitch: 0, taper: 1, snout: { len: .04, r0: .06, r1: .045, asp: 1.15, drop: .6, nostril: false }, eye: { r: .014, fwd: .82, up: .08, side: .52, look: 3 } };
+  b.head = { plan: 'human', len: .24, r: .09, asp: 1.15, pitch: 0, taper: 1, snout: { len: .04, r0: .06, r1: .045, asp: 1.15, drop: .6, nostril: false }, eye: { r: .014, fwd: .82, up: .08, side: .52, look: 3 } };
   b.limbs = [{ kind: 'arm', region: 'upper', at: .7, segs: [.32, .29, .1], r: [.06, .048, .036, .03], hipW: .95, up: 0, out: .42, bend: .5 }]; return b;
 }
 function patchBody(b, p) { if (!p) return b; const lp = p.limbs && !Array.isArray(p.limbs) ? p.limbs : null, q = Object.assign({}, p); if (lp) delete q.limbs; b = merge(b, q); if (lp) { for (const k in lp) { if (lp[k] === null) b.limbs[k] = null; else b.limbs[k] = merge(b.limbs[k], lp[k]); } b.limbs = b.limbs.filter(Boolean); } for (const k in b) if (b[k] === undefined) delete b[k]; if (b.head) for (const k in b.head) if (b.head[k] === undefined) delete b.head[k]; return b; }
@@ -446,7 +445,7 @@ const BODY_S = vO({
   torso: vO({ len: vN(.4, 8), segs: vN(2, 20, 1), r: vA(.03, 1.2, 2, 6), asp: vNA(.25, 2, 2, 6), pitch: vN(-20, 90), arch: vN(-15, 15), breath: vN(0, 1), fur: vN(0, 3.5), mane: vN(0, 5) }),
   upper: vO({ len: vN(.1, 3), segs: vN(1, 6, 1), pitch: vN(0, 90), r: vA(.03, 1, 2, 6), asp: vNA(.25, 2, 2, 6), fur: vN(0, 3) }),
   neck: vO({ len: vN(.02, 3), segs: vN(1, 8, 1), pitch: vN(-30, 90), pitch0: vN(-30, 90), curve: vN(-30, 30), r: vA(.02, .6, 2, 4), asp: vNA(.4, 2, 2, 4), fur: vN(0, 3), mane: vN(0, 5) }),
-  head: vO({ len: vN(.02, 1.2), r: vN(.02, .8), asp: vN(.4, 1.6), pitch: vN(-80, 30), taper: vN(.5, 1.2), jaw: vB, fur: vN(0, 3), none: vB, plan: vE('cat', 'shark', 'whale', 'dolphin', 'rorqual', 'fish'),
+  head: vO({ len: vN(.02, 1.2), r: vN(.02, .8), asp: vN(.4, 1.6), pitch: vN(-80, 30), taper: vN(.5, 1.2), jaw: vB, fur: vN(0, 3), none: vB, plan: vE('cat', 'shark', 'whale', 'dolphin', 'rorqual', 'fish', 'crocodile', 'eel', 'dog', 'horse', 'lizard', 'raptor', 'snake', 'eagle', 'bird', 'elephant', 'human', 'chameleon', 'frog', 'turtle'),
     eye: vO({ r: vN(.005, .25), fwd: vN(0, 2.2), up: vN(-.5, 1), side: vN(0, 1.1), look: vN(-1, 3), tilt: vN(-20, 60), tall: vN(.25, 1), slant: vN(-10, 30), rim: vN(0, 1), slit: vN(0, 1, 1), compound: vB, kind: vE('lidded', 'lidless', 'simple', 'compound', 'turret'), pupil: vE('round', 'slit', 'bar'), set: vN(-1, 1), rows: vL(vA(-1, 1.4, 4, 4), 6) }),
     snout: vO({ len: vN(.02, 1.2), r0: vN(.02, .5), r1: vN(.01, .4), drop: vN(-.3, .8), asp: vN(.3, 1.6), beak: vB, hook: vN(0, .3), gape: vN(0, .8), mouth: vN(.2, 1.5), nostril: vB }),
     ear: vO({ type: vE('point', 'round', 'flap'), len: vN(.02, .8), w: vN(.02, .6), out: vN(0, 1.2), at: vN(0, 1), th: vN(.005, .06) }),
@@ -543,7 +542,7 @@ CH.mutate = function (spec, seed, amt) {
   if (r() < .5) s.skinP.scale = clamp(j(g.skin.scale, .4), .4, 3);
   return s;
 };
-CH.presets = ['horse', 'tiger', 'giraffe', 'elephant', 'wolf', 'lizard', 'raptor', 'ostrich', 'kangaroo', 'eagle', 'bat', 'snake', 'shark', 'orca', 'dolphin', 'whale', 'koi', 'spider', 'ant', 'centipede', 'crab', 'octopus', 'dragon', 'griffin', 'centaur', 'hydra', 'cerberus', 'naga', 'pegasus', 'golem', 'strider'];
+CH.presets = ['horse', 'tiger', 'giraffe', 'elephant', 'wolf', 'lizard', 'raptor', 'ostrich', 'kangaroo', 'eagle', 'bat', 'snake', 'shark', 'orca', 'dolphin', 'whale', 'koi', 'eel', 'crocodile', 'spider', 'ant', 'centipede', 'crab', 'octopus', 'dragon', 'griffin', 'centaur', 'hydra', 'cerberus', 'naga', 'pegasus', 'golem', 'strider'];
 CH.SURFACES = ['fur', 'hide', 'scales', 'feathers', 'chitin', 'slick', 'stone']; CH.PATTERNS = ['none', 'stripes', 'spots', 'rosettes', 'patches', 'bands', 'speckle', 'marble', 'dapple', 'blotch', 'diamonds'];
 
 CH.density = skin => ({ fur: .85, feathers: .42, hide: 1, scales: 1, chitin: .9, slick: 1, stone: 2.4 })[skin.surface] || 1;

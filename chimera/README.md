@@ -105,7 +105,7 @@ Where the tiger's numbers come from:
 
 Limits:
 
-- Only the cats have this. Every other animal still has the old capsule head with a painted mouth line. The designer grammar cannot describe a skull yet.
+- This section describes the cat plan. The other heads are covered in the two sections on water animals and on every other animal; the designer grammar asks for them by name with `head.plan`.
 - No snarl, lip curl or nose wrinkle: the mouth only opens and shuts. Whiskers tremble a little but do not sweep forward or back.
 - The mesh is about 1.7 cm per cell on a tiger, so lips and nose are soft shapes; the crisp parts are painted.
 - The roof of the mouth bulges down where a real palate arches up, which shows only from below.
@@ -188,6 +188,42 @@ Which set an animal plays is decided by how its head is built, or for an animal 
 
 The exported `.glb` carries each animal's two gestures as extra animation clips next to the gait, named for what they are (`roar`, `threat`, `bite`, `pinch`, `grab`). What a gesture does to the eyes and the nose creases is paint, so those are not in the file, and neither are the teeth, tongue and whiskers.
 
+## Heads of every other animal
+
+After the cats and the water animals, every creature in the viewer has a built head with a jaw that opens, or, where it has no skull, a threat and an attack made with its body.
+
+**One recipe for land vertebrates.** `mkHead` in `src/06_designs.js` takes measurements in head lengths (braincase, upper jaw, lower jaw, jaw joint, corner of the mouth, lips, chewing muscle) and lays the shapes so the rules of a working mouth hold. From it:
+
+| Head | Used by | Measured against |
+|---|---|---|
+| dog | wolf, cerberus, bat | 42 teeth; big dogs open 134 mm between the incisors on average, 180 at most (Gracis & Zini 2016), about 41 to 56 degrees on a wolf-sized jaw |
+| horse | horse, pegasus, giraffe, kangaroo | 36 to 44 teeth. Proportions and the 26 degree gape are from general anatomy, not a measured skull |
+| lizard, raptor | lizard, chameleon; raptor, dragon, hydra | not measured this round |
+| snake | snake | not measured; 62 degrees is a judgment |
+| eagle, bird | eagle, griffin; ostrich, turtle | birds usually open 25 to 35 degrees, a buzzard 43 to 50 at most (Lautenschlager 2015) |
+| elephant | elephant | not measured |
+| human | centaur, naga, golem | not measured; the crudest of the set |
+| frog | frog | not measured |
+
+**Two hand-built ones**, like the water heads:
+
+- **Crocodile.** Head a seventh of the length (Crocodile Specialist Group Newsletter); snout tip to the eye 72% of the skull on a 70.7 cm skull from Can Tho; 64 to 68 teeth (Northern Territory Government), standing in the jaw rims so they show with the mouth shut; gape held under the 45 to 50 degrees a caiman reaches (quoted in Lautenschlager 2015).
+- **Moray eel**, replacing the old eel. Fifteen *Gymnothorax kidako* (given beside the description of *G. pseudokidako*, 2021): head 12 to 14% of the length, upper jaw 39.5 to 49.8% of the head, snout 18.5 to 22.2%, eye 7.1 to 9.4%, body 6.8 to 10% of the length deep. It works its mouth to breathe.
+
+`node test/anatomy.js` checks crocodile, eel, wolf, horse and eagle beside the water animals. The eel's eye position came out of that check: placed by eye it was 28% of the head from the snout, against a measured 18.5 to 22.2.
+
+**Gestures.** A head now brings its own two as numbers (`skull.act`): how wide, how far the lunge, how much of the opening is the head lifting instead of the jaw dropping (a crocodile), ears, lips, a sideways strike. Names follow the animal: Snarl and Bite (wolf), Threat and Bite (horse: ears pinned, neck low), Threat and Neck swing (giraffe), Threat and Charge (elephant: ears spread and trunk up, then head down), Hiss and Strike (snake: the front of the body lifts and the animal slides forward on its track), Screech and Strike (birds), Gape and Snap (crocodile), Gape and Strike (eel).
+
+**Animals without a skull** (spider, ant, centipede, mantis, strider) get Threat and Strike from the body: the front legs go up (two pairs on a spider, one on an ant), the body lifts, then it drives forward. A mantis holds its grasping arms out and throws them.
+
+Limits:
+
+- Only the crocodile, eel, wolf and birds were held to measured figures this round, and the wolf and birds only for teeth and gape. Horse, lizards, snake, elephant, frog and the human head are from general anatomy.
+- The human head is crude. The snake's head carries one large pale mark where a python has a dark arrowhead, which the coat check flags.
+- Insects and spiders have no new head shape and no moving mandibles or fangs: only the body moves.
+- The elephant's ear flaps look ragged when spread. The giraffe's swing and the elephant's charge are head and neck only; the legs do not run.
+- Checked on stills and by measurement of the skeleton. Not watched in motion, not run on a real phone.
+
 ## Coat coherence: does the head belong to the body?
 
 A face built separately can end up looking stuck on: its own stripes, its own fur length, a seam where the two meet. Two things guard against that.
@@ -231,10 +267,10 @@ Limits: the open motion-capture recordings (PFERD and others) could not be downl
 
 - Developed against a software renderer. Frame rate and stability on real phone GPUs are not verified.
 - Faces other than the cats' are crude, and humanoid torsos are mannequin-level.
-- Moving jaws and gestures exist for the cats and the water animals. The other land animals still have the old heads. The corners of the mouth do not pull back, there are no cheek or brow muscles, and no sound.
+- Every creature in the viewer now has a moving jaw or a body-made threat and attack; see "Heads of every other animal" for which are measured and which are not. The corners of the mouth do not pull back, there are no cheek or brow muscles, and no sound.
 - A fish's gill cover only lifts a few degrees; swung further out the thin plate tears, so the display is carried by the painted red of the gills.
 - Faint rings show along the trunk and tail of the grey whales where the body segments meet.
-- Of the water animals, the eel and the crocodile still have the old heads. The carp is the roughest of the new ones: its forehead is lumpy and its dorsal fin is a plain triangle. The blue whale has no throat pleats.
+- The carp is the roughest of the new ones: its forehead is lumpy and its dorsal fin is a plain triangle. The blue whale has no throat pleats.
 - A web of skin can show at the corner of a wide-open mouth, and a shut lip line is slightly stepped at mesh resolution.
 - Folded wings are thin bundles; membrane wings can show stray vertices mid-flap.
 - Skin strain at bending joints is real and visible in the Strain view. Only the grain is stretch-free.
