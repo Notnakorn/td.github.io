@@ -49,7 +49,8 @@ CH.startApp = function (saved) {
     R.setSkin(g.skin, rig);
     const mKey = key + JSON.stringify(g.motion) + (g.motion.gait === 'fly' || g.body.gait === 'fly' ? rig.density : ''), moved = mKey !== S.motionKey;
     if (moved) { S.motionKey = mKey; S.M = CH.makeMotion(rig, Object.assign({}, g.motion)); }
-    $('#mouth-row').hidden = !(rig.faces && rig.faces.length);
+    { const gn = (S.M && S.M.gestName) || {}, has = S.M && S.M.gestLen && S.M.gestLen.bite > 0;   // the two gestures, named for what this animal does: a cat roars, a shark threatens, a crab pinches
+      $('#mouth-row').hidden = !has; $('#roar').textContent = gn.roar || 'Roar'; $('#bite').textContent = gn.bite || 'Bite'; if ($('#jaw-row')) $('#jaw-row').hidden = !(rig.faces && rig.faces.length); }
     R.env = (S.M.mode === 'swim' || S.M.mode === 'jet') && g.body.habitat ? 'water' : g.body.habitat === 'water' ? 'water' : 'land';
     const unit = [1e-3, 1e-2, .1, 1, 10].map(u => u / rig.scale), gsz = unit.find(u => u > R.skin.Girth * 1.2) || unit[4]; R.grid = gsz; S.gridM = gsz * rig.scale;
     if (moved) { R.feet = []; S.prevContact = []; }
@@ -63,6 +64,8 @@ CH.startApp = function (saved) {
       if (C && C.zones.length > 1) { const z = C.zones.slice().reverse(), cmf = v => (v * 100).toFixed(v < .1 ? 1 : 0), sp = z.filter(q => q.spacing).map(q => cmf(q.spacing)).join(' > '), fur = z.map(q => cmf(q.fur)).join(' > ');
         S.lab.rows.push({ k: 'coat, trunk to face', note: C.problems[0] || (C.notes[0] ? 'by design: ' + C.notes[0] : 'marks, ground colour and fur change by steps'), v: (sp ? 'marks every ' + sp + ' cm' : 'no marks to compare') + (S.g.skin.furLen > 0 ? '; fur ' + fur + ' cm' : ''), exp: 'steps, not jumps', ok: C.problems.length ? 'warn' : 'ok' }); } } catch (e) { console.error(e); }
     // and the gestures of an animal with a face: do a roar and a bite happen in the right order, at the right size?
+    // the mouth against the real animal: where it sits, how big it is, the teeth, how the bite goes
+    try { const A = S.lab && CH.mouthCheck && CH.mouthCheck(S.rig, S.M); if (A) { const off = A.rows.filter(r => !r.ok); S.lab.rows.push({ k: 'mouth, against a ' + A.name, note: off.length ? off[0].what + ': ' + off[0].got + ', measured ' + off[0].want : A.rows.length + ' measurements within tolerance (' + A.src + ')', v: A.rows.slice(0, 3).map(r => r.got).join(', '), exp: A.rows.slice(0, 3).map(r => r.want).join(', '), ok: off.length ? 'warn' : 'ok' }); } } catch (e) { console.error(e); }
     try { const G = S.lab && CH.gestCheck && CH.gestCheck(S.rig, S.M); if (G) for (const k of ['roar', 'bite']) { const off = G[k].filter(r => !r.ok); S.lab.rows.push({ k, note: off.length ? off[0].what + ' ' + off[0].val + ', expected ' + off[0].exp : G[k].length + ' timing and size checks pass', v: G[k + 'Sum'], exp: k === 'roar' ? 'lips and ears lead, wide, held' : 'back, lunge, snap at full reach', ok: off.length ? 'warn' : 'ok' }); } } catch (e) { console.error(e); }
     paintLab(); }
 
@@ -170,7 +173,7 @@ CH.startApp = function (saved) {
   $('#s-surface').onchange = e => setSkin('surface', e.target.value); $('#s-pattern').onchange = e => setSkin('pattern', e.target.value);
   for (const k of ['base', 'belly', 'pat', 'eye', 'keratin', 'glowC']) $('#c-' + k).oninput = e => setSkin(k, e.target.value);
   $('#m-gait').onchange = e => { S.spec.motion = S.spec.motion || {}; S.spec.motion.gait = e.target.value; apply(); };
-  $('#mouth-row').append(slider('m-jaw', 'Hold mouth open', 0, 1, .01, v => { S.jawSet = v > .01 ? v : null; })); $('#m-jaw').value = 0;
+  { const jr = slider('m-jaw', 'Hold mouth open', 0, 1, .01, v => { S.jawSet = v > .01 ? v : null; }); jr.id = 'jaw-row'; $('#mouth-row').append(jr); } $('#m-jaw').value = 0;
   const act = kind => () => { S.jawSet = null; $('#m-jaw').value = 0; $('#m-jaw').nextElementSibling.textContent = ''; S.act = { kind, t0: S.time + .05 }; if (!S.playing) $('#play').click(); };
   $('#roar').onclick = act('roar'); $('#bite').onclick = act('bite');
   $('#torture').onclick = () => { S.spec.motion = Object.assign({}, S.spec.motion, { gait: S.M.name === 'contort' ? 'auto' : 'contort' }); apply(); };

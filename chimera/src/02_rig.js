@@ -27,6 +27,7 @@ CH.buildRig = function (body) {
   const eyeKind = ey => ey.kind || (ey.compound ? 'compound' : _arth ? (_legs.length >= 4 ? 'simple' : 'compound') : _bare ? 'lidless' : 'lidded');
   const eyeCode = (ey, kind) => kind === 'compound' ? 2 : ey.pupil === 'slit' || (!ey.pupil && ey.slit) ? 1 : ey.pupil === 'bar' || (!ey.pupil && _legs.some(q => q.foot === 'hoof')) ? 3 : 0;   // 0 round, 1 slit, 2 facets, 3 bar
   const bones = [], pr = [], meta = [], limbs = [], eyes = [], spots = [], mouths = [];
+  const finMat = body.finSkin ? 0 : 3, finTh = body.finSkin ? 1.7 : 1;   // a shark's or a whale's fins are thick and skinned like the body; a bony fish's are thin webs
   let nPart = 0; const part = () => nPart++;
   const bone = (name, parent, head, tail, kind, x) => { bones.push(Object.assign({ name, parent, head, tail, kind, len: vlen(sub(tail, head)) }, x)); return bones.length - 1; };
   const upRef = d => { let u = sub([0, 1, 0], mul(d, d[1])); if (vlen(u) < 1e-3) u = [-1, 0, 0]; return norm(u); };
@@ -44,10 +45,17 @@ CH.buildRig = function (body) {
   function buildSkull(K, hI, hb, nk, E, hd, up, side, H) {
     const L = H.len, Pt = (x, y, z) => add(add(madd(E, hd, x * L), mul(up, y * L)), mul(side, z * L)), fur = H.fur ?? 1,   /* each part of the face scales this: the coat shortens steadily from the neck to the nose */ sx = x => sHead(clamp(x, 0, 1) * L / (L + (H.snout ? H.snout.len : 0)));
     const O = (x, o) => Object.assign({ reg: 2, fur, s: sx(x), part: part(), fine: 1 }, o || {});   // fine: the small shapes of a face do not get to set the mesh density of the whole animal
-    const c = K.cran, ck = K.cheek, bg = K.bridge, bw = K.brow, mz = K.muzzle, pd = K.pad, ns = K.nose, hg = K.hinge, sm = K.seam, jw = K.jaw;
+    // A cat's head is given as named parts (braincase, cheekbones, muzzle...). Any other head is given as a plain list of shapes
+    // (K.parts), each saying what it rides on: the skull, the jaw, the upper-jaw/lip bone, a gill cover, or two of them. Everything
+    // after the shapes is shared: the hinge, the lip planes, the mouth's inside, the teeth, and what the gestures move.
+    const G = !!K.parts, tp = K.tip || { x: 1, y: 0, r: .05 };
+    const c = K.cran, ck = K.cheek, bg = K.bridge, bw = K.brow, mz = K.muzzle || { x1: tp.x, y: tp.y, r0: .1, r1: .1 }, pd = K.pad, ns = K.nose || tp, hg = K.hinge, sm = K.seam, jw = K.jaw || { chin: { x: (K.chin || [sm.x, sm.y - .05])[0] - .06, y: (K.chin || [sm.x, sm.y - .05])[1] } };
     // Expression needs parts that move on the skull: the upper lip (with the whisker pads and the tip of the nose) has a bone that
-    // slides up and back in a snarl, baring the teeth, which stay where they are on the skull.
-    const lb = bone('lip' + hI, hb, Pt(mz.x1, mz.y, 0), Pt(ns.x, ns.y, 0), 'face', { hI });
+    // slides up and back in a snarl, baring the teeth, which stay where they are on the skull. On a shark the same bone is the
+    // upper jaw, which slides forward and down in a bite and carries its teeth with it.
+    const lp = G ? K.lip : { a: [mz.x1, mz.y], b: [ns.x, ns.y] };
+    const lb = lp ? bone('lip' + hI, hb, Pt(lp.a[0], lp.a[1], 0), Pt(lp.b[0], lp.b[1], 0), 'face', { hI }) : null;
+    if (!G) {
     cap(hb, Pt(c.x0, c.y, 0), Pt(c.x1, c.y + .012, 0), c.r * L, c.r * L * .96, O(c.x0, { asp: c.asp ?? .92, fur: fur * .5 }));                      // braincase
     for (const sd of [-1, 1]) {
       cap(hb, Pt(ck.xb, ck.y, sd * ck.zb), Pt(ck.xf, ck.y - .012, sd * ck.zf), ck.r * L, ck.r * L * .8, O(ck.xb, { asp: 1.1, fur: fur * .46 }));    // cheekbone: the widest part of the face
@@ -57,11 +65,22 @@ CH.buildRig = function (body) {
     cap(hb, Pt(bg.x0, bg.y0, 0), Pt(bg.x1, bg.y1, 0), bg.r0 * L, bg.r1 * L, O(bg.x0, { asp: .8, fur: fur * .32 }));                                   // forehead running down into the bridge of the nose
     cap(hb, Pt(mz.x0, mz.y, 0), Pt(mz.x1, mz.y - .018, 0), mz.r0 * L, mz.r1 * L, O(mz.x0, { asp: mz.asp ?? .78, fur: fur * .24 }));   // upper jaw
     cap(hb, Pt(ns.x - ns.r * .55, ns.y + .012, 0), Pt(ns.x, ns.y, 0), ns.r * L, ns.r * L * .85, O(ns.x, { asp: .82, fur: 0, b2: lb }));       // the nose itself, bare
+    }
     // the hinge, and the two planes the lips lie in: the upper one fixed to the skull, the lower one turning with the jaw
     const Jc = Pt(hg.x, hg.y, 0), S = Pt(sm.x, sm.y, 0), fA = norm(sub(S, Jc)), nA = norm(cross(side, fA)), th0 = (K.open ?? 26) * DEG, Ro = m3axis(side, -th0), fB = m3v(Ro, fA), nB = m3v(Ro, nA);
     const Pj = (x, y, z) => add(Jc, m3v(Ro, sub(Pt(x, y, z), Jc))), uj = m3v(Ro, up), yA = x => hg.y + (sm.y - hg.y) * (x - hg.x) / (sm.x - hg.x);
-    cap(hb, Pt(hg.x + .22, yA(hg.x + .22) + .04, 0), Pt(mz.x1, yA(mz.x1) + .036, 0), mz.r0 * L * .9, mz.r1 * L * .9, O(mz.x0, { asp: .42, fur: 0 }));   // roof of the mouth
+    if (!G) cap(hb, Pt(hg.x + .22, yA(hg.x + .22) + .04, 0), Pt(mz.x1, yA(mz.x1) + .036, 0), mz.r0 * L * .9, mz.r1 * L * .9, O(mz.x0, { asp: .42, fur: 0 }));   // roof of the mouth
     const jb = bone('jaw' + hI, hb, Jc, Pj(jw.chin.x + .06, jw.chin.y, 0), 'jaw', { hI }); nk.jaw = jb;
+    const gills = [];
+    if (G) { // the list of shapes. Coordinates are with the mouth shut; a y given as { lip: d } means d above the line of the lips at that x
+      const gl = K.gill, gb = {}, gillBone = sd => gb[sd] ?? (gb[sd] = (() => { const b = bone('gill' + hI + (sd < 0 ? 'L' : 'R'), hb, Pt(gl.x, gl.y, sd * gl.z), Pt(gl.x - gl.len, gl.y, sd * gl.z), 'face', { hI }); gills.push({ b, sd }); return b; })());
+      const bn = (w, sd) => w === 'jaw' ? jb : w === 'lip' ? lb : w === 'gill' ? gillBone(sd) : hb, yy = v => typeof v[1] === 'object' ? yA(v[0]) + v[1].lip : v[1], pids = {};
+      for (const q of K.parts) for (const sd of (q.mir ? [-1, 1] : [1])) {
+        const [wA, wB] = (q.on || 'skull').split('+'), bA = bn(wA, sd), bB = wB ? bn(wB, sd) : bA, pb = q.b || q.a, r = Array.isArray(q.r) ? q.r : [q.r, q.r];
+        const at = (w, v) => (w === 'jaw' ? Pj : Pt)(v[0], yy(v), sd * v[2]), A = at(wA, q.a), B = at(wB || wA, pb);
+        cap(bA, A, B, r[0] * L, r[1] * L, O((q.a[0] + pb[0]) / 2, { asp: q.asp ?? 1, u: q.u === 'side' ? side : wA === 'jaw' ? uj : up, fur: fur * (q.fur ?? 1), mat: q.mat ?? 0, k: q.k ?? 1, b2: bB !== bA ? bB : undefined, fine: q.fine ?? 0, part: q.part != null ? (pids[q.part + '|' + sd] ?? (pids[q.part + '|' + sd] = part())) : part() })); }
+      for (const q of K.spots || []) for (const sd of (q[2] === 0 ? [0] : [-1, 1])) spots.push({ c: Pt(q[0], q[1], sd * q[2]), r: q[3] * L });
+    } else {
     cap(jb, Pj(jw.x0, jw.y0, 0), Pj(jw.x1, jw.y1, 0), jw.r0 * L, jw.r1 * L, O(jw.x0, { asp: jw.asp ?? .7, u: uj, fur: fur * .34 }));   // lower jaw
     { const q = Pj(jw.chin.x, jw.chin.y, 0); cap(jb, q, q, jw.chin.r * L, jw.chin.r * L, O(jw.chin.x, { fur: fur * .3 })); }                // chin
     for (const sd of [-1, 1]) {
@@ -73,8 +92,12 @@ CH.buildRig = function (body) {
       if (ll) cap(jb, Pj(ll.x0, yA(ll.x0) - ll.r * .82, sd * ll.z), Pj(ll.x1, yA(ll.x1) - ll.r * .82, sd * ll.z * .9), ll.r * L, ll.r * L, O(ll.x0, { fur: fur * .2 }));
       spots.push({ c: Pt(ns.x + ns.r * .5, ns.y - ns.r * .12, sd * ns.r * .52), r: ns.r * L * .26 });
     }
-    const F = { hI, hb, jb, lb, ears: [], L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
+    }
+    const mth = K.mouth || {};
+    const F = { hI, hb, jb, lb, ears: [], gills, plan: K.kind || 'cat', idle: K.idle || (G ? 'shut' : 'cat'), lining: K.lining || null, lipDark: K.lipDark ?? (G ? 0 : 1), tb: K.upperOn === 'lip' && lb != null ? lb : hb, moves: K.moves || null, belly: K.belly || null, patch: K.patch || null, gillsAt: K.gills || null, gillEdge: K.gillEdge || null, flank: K.flank || null, barbels: K.barbels || null, blow: K.blow ?? null, cornerX: K.corner ?? hg.x + .4, seamX: sm.x, ref: K.ref || K.kind || null, L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + (mth.past ?? ns.r) * L, hw: mth.hw != null ? mth.hw * L : (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: mth.hwIn != null ? mth.hwIn * L : (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
       nose: [...Pt(ns.x, ns.y, 0), ns.r * L], pad: pd ? [...Pt(pd.x, pd.y, 0), pd.r * L, pd.z * L] : null, padF: pd ? [pd.x, pd.y, pd.z, pd.r] : null, whisk: K.whiskers || null, ear: H.ear ? (() => { const er = H.ear, rY = H.r * (H.asp ?? 1); return [(L * (er.at ?? .28) - er.len * .05) / L, (rY * (er.up ?? .75) + er.len * .6) / L, (H.r * (er.side ?? .62) + er.len * .25) / L, (er.w + er.len * .4) / L]; })() : null, eyeX: (K.eyeX ?? .6) * L, paint: K.paint || null };
+    { const R0 = K.teeth && K.teeth.upper && K.teeth.upper.rows && K.teeth.upper.rows[0];   // the arch the teeth stand on: what lies inside it is the inside of the mouth
+      F.arch = R0 ? [(R0.x1 - hg.x) * L, (R0.x0 - hg.x) * L, R0.z * L, R0.arch ?? .5] : [F.fIn, F.xc, F.hwIn, .5]; F.archW = Math.max(F.arch[2], F.hwIn); }   // archW: out to the lips, which on a whale lie outside the teeth
     faces.push(F);
     // teeth and tongue: rigid pieces carried by the skull or the jaw, set along the two lip planes
     const T = K.teeth;
@@ -84,7 +107,15 @@ CH.buildRig = function (body) {
       for (const lower of [0, 1]) { const t = lower ? T.lower : T.upper; if (!t) continue;
         (t.incisors || []).forEach(([x, z, len, r]) => put(lower, x, z, len, r, r * .8, { rake: .12 }));
         if (t.canine) put(lower, t.canine[0], t.canine[1], t.canine[2], t.canine[3], t.canine[3] * .78, { curve: -.16, splay: .06, rake: lower ? .1 : .16, sink: .03 });
-        (t.cheek || []).forEach(([x, z, len, rx]) => put(lower, x, z, len, rx, rx * .5, { blade: 1 })); }
+        (t.cheek || []).forEach(([x, z, len, rx]) => put(lower, x, z, len, rx, rx * .5, { blade: 1 }));
+        // a row of like teeth along the arch of the jaw, from the middle (x1, z0) round to the corner (x0, z): n a side. sizes[] scales each
+        // tooth in turn; rows > 1 adds the replacement rows behind, as a shark has. shape: 2 a flat triangle, 3 a peg, 4 a hanging plate
+        for (const R of t.rows || []) { const nrm = lower ? nB : nA, fw = lower ? fB : fA, e = R.arch ?? .5, z0 = R.z0 ?? 0, xz = u => [R.x1 - (R.x1 - R.x0) * Math.pow(u, R.px ?? 1), z0 + (R.z - z0) * Math.pow(u, e)];
+          for (let rw = 0; rw < (R.rows || 1); rw++) for (const sd of [-1, 1]) for (let i = 0; i < R.n; i++) {
+            const u = (i + .5) / R.n, [x, z] = xz(u), [x2, z2] = xz(u + .02), tg = norm(add(mul(fw, (x2 - x)), mul(side, sd * (z2 - z)))), out = norm(cross(tg, mul(nrm, -sd)));   // along the arch, and outward across it
+            const k = (R.sizes ? R.sizes[Math.min(i, R.sizes.length - 1)] : 1 - (R.taper ?? .4) * u) * (1 - .22 * rw), ins = rw * (R.back ?? .022) * L, o1 = dot(out, mul(side, sd)) < 0 ? mul(out, -1) : out;
+            const d = norm(add(add(mul(nrm, lower ? 1 : -1), mul(o1, (R.lean ?? 0) - rw * (R.fold ?? .45))), mul(tg, R.rake ?? 0)));
+            teeth.push({ bone: lower ? jb : F.tb, lower: lower ? 1 : 0, p: madd(on(lower, x, sd * z, R.sink ?? .01), o1, -ins), d, len: R.len * k * L, rx: R.w * k * L / 2, rz: (R.th ?? R.w * .3) * k * L / 2, fw: tg, curve: R.curve || 0, blade: 0, shape: R.shape || 0, tint: R.tint || 0, row: rw, hI }); } } }
       if (T.tongue) F.tongue = { from: T.tongue[0] * L - hg.x * L, to: T.tongue[1] * L - hg.x * L, w: T.tongue[2] * L, lift: (T.tongue[3] ?? .03) * L }; }
     return Pt(ns.x, ns.y, 0);
   }
@@ -93,7 +124,10 @@ CH.buildRig = function (body) {
     pr.push(A[0], A[1], A[2], ra, B[0], B[1], B[2], rb, C[0], C[1], C[2], rc, 0, o.part ?? part(), o.k ?? 1, 1, 0, 0, 0, 0);
     meta.push({ b: bs, sA: o.s ?? 0, sB: o.s ?? 0, tA: o.tA ?? 0, tB: o.tB ?? 1, reg: o.reg ?? 7, mat: o.mat ?? 3, fur: o.fur ?? 0, mane: 0, breath: 0, flex: 0, flow: o.flow || norm(sub(C, A)), thin: 1 });
   }
-  const T = body.torso, N = body.neck || { len: 0 }, H = body.head || { len: .01, r: .01 }, TL = body.tail || { len: 0 }, U = body.upper;
+  // A head can be asked for by name (head.plan): one of the built heads with a moving jaw, sized to the length the body gives it.
+  const H0 = body.head || { len: .01, r: .01 }, HP = H0.plan && !H0.none && CH.HEADS && CH.HEADS[H0.plan], hLen = H0.len + (H0.snout && !H0.skull ? H0.snout.len || 0 : 0);
+  const H = HP && !(H0.skull && H0.skull.kind === HP.skull.kind) ? Object.assign({}, H0, { len: hLen, skull: HP.skull, r: HP.r * hLen / HP.len, asp: HP.asp, snout: null, ear: HP.ear ? Object.assign({}, HP.ear, { len: HP.ear.len * hLen / HP.len, w: HP.ear.w * hLen / HP.len }) : null, eye: Object.assign({}, HP.eye, { r: HP.eye.r * hLen / HP.len }) }) : H0;
+  const T = body.torso, N = body.neck || { len: 0 }, TL = body.tail || { len: 0 }, U = body.upper;
   const LS = (body.limbs || []).map(l => { const o = Object.assign({ region: 'torso', at: 0, side: 'pair', yaw: 0, drop: .35, hipW: .7 }, l); if (o.kind === 'leg') { const s = STANCE[o.stance || 'digi']; for (const k in s) if (o[k] == null) o[k] = s[k]; if (o.sprawl > .3 && !l.yaw) o.yaw = 90; if (!o.pole) o.pole = o.sprawl > .3 ? 'up' : 'fwd'; o._pole = !!l.pole; } return o; });
   { // an elbow points back and a knee points forward: forelegs that were not told otherwise bend the right way
     const walkers = LS.filter(l => l.kind === 'leg' && l.region === 'torso' && !(l.sprawl > .3)), rear = Math.min(...walkers.map(l => l.at));
@@ -221,7 +255,7 @@ CH.buildRig = function (body) {
     const f = TL.fin, last = pb, lb = bones[last], bd = norm(sub(lb.tail, lb.head));
     if (f) {
       const ax = f.type === 'h' ? [0, 0, 1] : upRef(bd), P0 = madd(lb.tail, bd, -lb.len * .6), th = f.th ?? .014, pF = part();
-      for (const sg of [1, -1]) { const sp = f.span * (sg > 0 ? 1 : (f.low ?? 1)); tri([last, last, last], P0, add(madd(lb.tail, bd, f.len), mul(ax, sg * sp)), madd(lb.tail, bd, f.len * (f.notch ?? .45)), prof(TL.r, 1) * 1.1, th, th * 1.3, { part: pF, reg: 7, s: 1, mat: 3, flow: bd }); }
+      for (const sg of [1, -1]) { const sp = f.span * (sg > 0 ? 1 : (f.low ?? 1)); tri([last, last, last], P0, add(madd(lb.tail, bd, f.len), mul(ax, sg * sp)), madd(lb.tail, bd, f.len * (f.notch ?? .45)), prof(TL.r, 1) * 1.1, th * finTh, th * 1.3 * finTh, { part: pF, reg: 7, s: 1, mat: finMat, flow: bd }); }
     }
     if (TL.club) cap(last, lb.tail, madd(lb.tail, bd, TL.club * .6), TL.club, TL.club * .8, { part: part(), mat: 1, fur: 0, reg: 9, s: 1, k: .6 });
     if (TL.sting) { let c = lb.tail, d = bd; const pS = part(), Rc = m3axis([0, 0, 1], -28 * DEG); for (let i = 0; i < 3; i++) { const nx = madd(c, d, TL.sting / 3); cap(last, c, nx, prof(TL.r, 1) * (1.5 - .45 * i), prof(TL.r, 1) * (1.05 - .45 * i) * (i === 2 ? .2 : 1), { part: pS, mat: 1, fur: 0, reg: 9, s: 1, k: .6 }); c = nx; d = m3v(Rc, d); } }
@@ -231,7 +265,7 @@ CH.buildRig = function (body) {
     const onTail = D.region === 'tail', onNeck = D.region === 'neck';
     const chain = onTail ? spine.tail : onNeck ? spine.necks[0].bones : spine.torso, nC = chain.length;
     const ptAt = f => { const g = clamp(f, 0, .9999) * nC, i = Math.floor(g), b = bones[chain[i]]; const d = norm(sub(b.tail, b.head)), u = upRef(d); const uu = onTail ? i / nC + (g - i) / nC : f; const rr = onTail ? prof(TL.r, uu) * prof(TL.asp ?? 1, uu) : onNeck ? prof(N.r, f) * prof(N.asp ?? 1, f) : rT(f) * aT(f); return { p: madd(mix3(b.head, b.tail, g - i), u, rr * .85), u, d, r: rr, w: onTail ? prof(TL.r, uu) : onNeck ? prof(N.r, f) : rT(f), ax: mix3(b.head, b.tail, g - i), b: chain[i], s: onTail ? sTail(f) : onNeck ? sNeck(f) : sTor(f) }; };
-    if (D.type === 'fin') { const a = ptAt(D.at + D.len / T.len / 2), b = ptAt(D.at - D.len / T.len / 2), c = ptAt(D.at); tri([a.b, b.b, c.b], a.p, b.p, add(madd(c.p, c.u, D.h), mul(c.d, -(D.sweep ?? .5) * D.h)), .028, .02, D.th ?? .014, { part: part(), reg: 7, s: c.s, mat: 3, flow: c.u }); }
+    if (D.type === 'fin') { const a = ptAt(D.at + D.len / T.len / 2), b = ptAt(D.at - D.len / T.len / 2), c = ptAt(D.at); tri([a.b, b.b, c.b], a.p, b.p, add(madd(c.p, c.u, D.h), mul(c.d, -(D.sweep ?? .5) * D.h)), .028 * finTh, .02 * finTh, (D.th ?? .014) * finTh, { part: part(), reg: 7, s: c.s, mat: finMat, flow: c.u }); }
     else if (D.type === 'sail') { const n = D.n || 6, pS = part(); for (let i = 0; i < n; i++) { const a = ptAt(lerp(D.from, D.to, i / n)), b = ptAt(lerp(D.from, D.to, (i + 1) / n)), hA = D.h * Math.sin(Math.PI * (i + .15) / (n + .3)), hB = D.h * Math.sin(Math.PI * (i + 1.15) / (n + .3)), th = D.th ?? .016; const ta = madd(a.p, a.u, hA), tb = madd(b.p, b.u, hB); tri([a.b, b.b, a.b], a.p, b.p, ta, th * 1.5, th * 1.5, th, { part: pS, reg: 7, s: a.s, mat: 3, flow: a.u }); tri([b.b, b.b, a.b], b.p, tb, ta, th * 1.5, th, th, { part: pS, reg: 7, s: b.s, mat: 3, flow: a.u }); } }
     else if (D.type === 'spines') { const n = D.n || 8; for (let i = 0; i < n; i++) { const f = lerp(D.from, D.to, (i + .5) / n), a = ptAt(f), hh = D.h * (D.even ? 1 : .45 + .55 * Math.sin(Math.PI * (i + .5) / n)); for (const sd of (D.pair ? [-1, 1] : [0])) { const dd = norm(add(add(a.u, mul(a.d, -(D.back ?? .35))), [0, 0, sd * (D.out ?? .5)])); cap(a.b, madd(a.p, a.u, -hh * .15), madd(a.p, dd, hh), D.r ?? hh * .28, (D.r ?? hh * .28) * (D.flat ? .5 : .15), { asp: D.flat ? 2.6 : 1, u: a.d, part: part(), k: .5, mat: 1, fur: 0, reg: 9, s: a.s }); } } }
     else if (D.type === 'shell') { // a carapace: a flattened keratin dome that rides on the spine and swallows the back
@@ -289,15 +323,19 @@ CH.buildRig = function (body) {
         const lim = { kind: 'leg', side, spec: L, attach: ab, hip: hz, bones: bs, home: ball, rad, pole, lens: [lA, lB, l3, l4], a, station: stations.indexOf(st), hipY: hz[1], ankleY: ankle[1], d0: Math.atan2(dot(sub(hz, ball), rad), hz[1] - ball[1]) };
         limbs.push(lim); st.legs.push(idx);
       } else if (L.kind === 'arm') {
+        let clawFinger = null;
         const sh = add(add(sp, mul(up, (L.up ?? .2) * rH)), mul(zs, L.hipW * rW));
         const dirs = L.dirs ? L.dirs.map(q => norm([q[0], q[1], q[2] * sd])) : [norm([L.fwd ?? .06, -1, sd * (L.out ?? .25)]), norm([.28, -1, sd * .1]), norm([.3, -1, sd * .05])], bs = [], pA = part(); let c = sh, acc = 0; const tot = L.segs[0] + L.segs[1] + L.segs[2];
         for (let i = 0; i < 3; i++) { const nx = madd(c, dirs[i], L.segs[i]), b = bone('arm' + idx + '_' + i, i ? bs[i - 1] : ab, c, nx, 'arm'); bs.push(b); const t0 = acc / tot; acc += L.segs[i]; cap(b, c, nx, L.r[i] * (i === 2 ? 1.25 : 1), L.r[i + 1] * (i === 2 ? 1.1 : 1), { asp: i === 2 ? .55 : 1, u: [1, 0, 0], part: pA, reg: 5, s: sS, tA: t0, tB: acc / tot, fur: L.fur ?? .7, flex: i < 2 ? .8 : 0 }); c = nx; }
-        if (L.claw) { const b = bs[2], pp = part(); for (const q of [-1, 1]) { const dd = norm(add(dirs[2], [q * .5, 0, 0])); cap(b, madd(c, dirs[2], -L.segs[2] * .3), madd(c, dd, L.claw), L.r[3] * .9, L.r[3] * .15, { part: pp, mat: 1, fur: 0, k: .6, reg: 9, s: sS, tA: 1, tB: 1, asp: .7 }); } }
+        if (L.claw) { const b = bs[2], pp = part(); for (const q of [-1, 1]) { const dd = norm(add(dirs[2], [q * .5, 0, 0])), p0 = madd(c, dirs[2], -L.segs[2] * .3), p1 = madd(c, dd, L.claw);
+            // one finger of the pincer is fixed to the hand; the other has a bone of its own and shuts against it
+            let fb = b; if (q > 0) { fb = bone('pinch' + idx + (sd < 0 ? 'L' : 'R'), b, p0, p1, 'claw'); clawFinger = { b: fb, ax: norm(cross(dirs[2], [1, 0, 0])), open: 2 * Math.atan(.5) }; }
+            cap(fb, p0, p1, L.r[3] * .9, L.r[3] * .15, { part: q > 0 ? part() : pp, mat: 1, fur: 0, k: .6, reg: 9, s: sS, tA: 1, tB: 1, asp: .7 }); } }
         if (L.spines) { // raptorial teeth along the inner edges of the two outer segments, pointing into the fold
           const pS = part(), jt = [sh, madd(sh, dirs[0], L.segs[0])]; jt.push(madd(jt[1], dirs[1], L.segs[1]), madd(madd(jt[1], dirs[1], L.segs[1]), dirs[2], L.segs[2]));
           for (const i of [1, 2]) { const d = dirs[i], o = i === 1 ? dirs[2] : mul(dirs[1], -1); let q = sub(o, mul(d, dot(o, d))); q = vlen(q) > .05 ? norm(q) : upRef(d); const rr = lerp(L.r[i], L.r[i + 1], .5), nS = L.spines;
             for (let j = 0; j < nS; j++) { const a = mix3(jt[i], jt[i + 1], .34 + .6 * (j + .5) / nS); cap(bs[i], madd(a, q, rr * .5), madd(a, norm(add(q, mul(d, i === 1 ? .35 : -.35))), rr * (i === 1 ? 2.1 : 1.7)), rr * .34, rr * .08, { part: pS, k: .35, mat: 1, fur: 0, reg: 9, s: sS, tA: 1, tB: 1 }); } } }
-        limbs.push({ kind: 'arm', side, spec: L, attach: ab, bones: bs });
+        limbs.push({ kind: 'arm', side, spec: L, attach: ab, bones: bs, finger: clawFinger });
       } else if (L.kind === 'wing') {
         const S = add(add(sp, mul(up, (L.up ?? .55) * rH)), mul(zs, (L.hipW ?? .75) * rW));
         const dirs = [norm([.14, .1, sd]), norm([-.12, .03, sd]), norm([-.32, -.02, sd])], bs = [], J = [S], pW = part(), th = L.th ?? .014, rr = L.r || [.05, .04, .026, .012];
@@ -327,8 +365,11 @@ CH.buildRig = function (body) {
         limbs.push({ kind: 'tentacle', side, spec: L, attach: ab, bones: bs, ax: axC });
       } else if (L.kind === 'fin') {
         const base = add(add(sp, mul(up, (L.up ?? -.35) * rH)), mul(zs, rW * .85)), d = norm([-(L.sweep ?? .6), L.rise ?? -.25, sd * .75]), tipF = madd(base, d, L.len);
-        const b = bone('fin' + idx, ab, base, tipF, 'fin'), th = L.th ?? .014; cap(b, base, tipF, .03, th, { part: part(), reg: 7, s: sS, mat: 3, fur: 0, asp: .5, u: [0, 1, 0] });
-        tri([ab, b, ab], madd(base, [1, 0, 0], L.chord * .5), tipF, madd(base, [1, 0, 0], -L.chord * .5), .026, th, th * 1.2, { part: part(), reg: 7, s: sS, mat: 3 });
+        const b = bone('fin' + idx, ab, base, tipF, 'fin'), th = (L.th ?? .014) * finTh;
+        if (L.paddle) { // a whale's flipper: a broad, thick, round-ended paddle, not a blade
+          const nrm = norm(cross(d, [1, 0, 0])), w = L.chord * .5; cap(b, madd(base, d, w * .25), madd(base, d, L.len - w * .8), w, w * .8, { part: part(), reg: 7, s: sS, mat: finMat, fur: 0, asp: L.paddle, u: nrm }); }
+        else { cap(b, base, tipF, .03 * finTh, th, { part: part(), reg: 7, s: sS, mat: finMat, fur: 0, asp: .5, u: [0, 1, 0] });
+        tri([ab, b, ab], madd(base, [1, 0, 0], L.chord * .5), tipF, madd(base, [1, 0, 0], -L.chord * .5), .026 * finTh, th, th * 1.2, { part: part(), reg: 7, s: sS, mat: finMat }); }
         limbs.push({ kind: 'fin', side, spec: L, attach: ab, bones: [b] });
       }
     }
@@ -367,9 +408,13 @@ CH.buildRig = function (body) {
     // Whiskers. Far too thin for the mesh, so each is a strand of its own riding on the head: one from every painted spot on the
     // whisker pads (the same grid the paint uses), the rear ones longest, and a few over each eye. Each root is found on the skin by
     // walking in from outside.
+    for (const F of faces) { if (!F.barbels) continue; const L = F.L, H = F.hairs = F.hairs || [];   // barbels: a few thick, fleshy feelers at the mouth, rooted on the skin the same way
+      const root = (p, dir) => { let q = p.slice(), n = 0, d = f(q); while (d > 0 && n++ < 80) { q = madd(q, dir, Math.max(d * .8, L * .004)); d = f(q); } return q; };
+      for (const [bx, by, bz, bl, br, onJaw] of F.barbels) for (const sd of [-1, 1]) { const p0 = add(add(madd(F.O, F.X, bx * L), mul(F.Y, by * L)), mul(F.Z, sd * (bz + .12) * L));
+        H.push({ bone: onJaw ? F.hb : (F.lb ?? F.hb), lip: onJaw ? 0 : (F.lb != null ? 1 : 0), p: root(p0, mul(F.Z, -sd)), d: norm(add(add(mul(F.Y, -.7), mul(F.Z, sd * .4)), mul(F.X, -.5))), len: bl * L, bend: norm(add(mul(F.X, -.8), mul(F.Y, -.3))), curl: .4, r: br * L, ph: .3 + .3 * onJaw, thick: 1, hI: F.hI }); } }
     for (const F of faces) { const W = F.whisk, pc = F.padF; if (!W || !pc) continue; const L = F.L, at = (fx, fy, fz) => add(add(madd(F.O, F.X, fx * L), mul(F.Y, fy * L)), mul(F.Z, fz * L));
       const root = (p, dir) => { let q = p.slice(), n = 0, d = f(q); while (d > 0 && n++ < 80) { q = madd(q, dir, Math.max(d * .8, L * .004)); d = f(q); } return q; }, rnd = k => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-      const H = F.hairs = [], droop = norm(add(mul(F.X, -.45), mul(F.Y, -.9)));
+      const H = F.hairs = F.hairs || [], droop = norm(add(mul(F.X, -.45), mul(F.Y, -.9)));
       for (const sd of [-1, 1]) {
         for (let row = -1; row <= 1; row++) { const odd = Math.abs(row) % 2, fy = pc[1] + row / 30;
           for (let k = Math.ceil((pc[0] - pc[3] * .72) * 28 - .5 + .5 * odd); k < 99; k++) { const fx = (k + .5 - .5 * odd) / 28; if (fx > pc[0] + pc[3] * .52) break;

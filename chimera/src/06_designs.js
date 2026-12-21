@@ -35,11 +35,190 @@ BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8,
 // A horse's eye is the widest point of its head: it stands on a bony ring at the side of the skull. Opening, cornea and pupil are all
 // horizontal ovals, the iris dark brown (Equine Ophthalmology, ch. 1).
 Object.assign(BASES.horse.body.head.eye, { r: .017, pupil: 'bar', rim: 1, tall: .52, fwd: .74, up: .36 }); BASES.horse.skin.eye = BASES.horse.skin.eye || '#6b3d1a';
-// A white shark has a short, blunt, conical snout, the mouth slung under the head, and a round eye that looks solid black (the iris is
-// a very dark blue), without lids, set level with the skin above the front of the mouth.
-Object.assign(BASES.shark.body.head, { len: .34, r: .15, taper: .85 });
-Object.assign(BASES.shark.body.head.snout, { len: .25, r0: .135, r1: .055, mouth: .7, gape: .74 });
-Object.assign(BASES.shark.body.head.eye, { r: .013, fwd: 1.22, up: .22, side: .9, look: .3, tilt: 0 });
+// ── Heads of the water animals. Each is a list of shapes with the mouth shut, in fractions of head length: x from the back of the
+// head (0) to the tip of the snout (1), y up, z to the side; a y of { lip: d } is d above the line of the lips. "on" says what a
+// shape rides on: the skull (default), the jaw, the upper-jaw bone ("lip"), a gill cover, or two of them.
+//
+// Where the mouth sits, how big it is and how far it opens are taken from measured animals, listed in ANATOMY below and checked
+// by CH.mouthCheck against the built head.
+//
+// White shark. Measurements of a 5.83 m specimen (De Maddalena, Glaizot & Oliver 2003, the Lausanne mould), as % of total length:
+// snout tip to eye 5.5, to nostril 3.8, to mouth 6.0, to first gill slit 20.9; mouth 5.15 long and 8.6 wide; gill slits 9.4 to
+// 10.3 high, spanning 6.9; first dorsal fin starting at 37.7; upper front tooth crown 4.6 cm high, 4.3 wide. 26 teeth in the
+// front row above and 24 below, flat serrated triangles, the third each side above markedly small, replacement rows behind.
+// The upper jaw is not fixed to the skull and slides forward and down in a bite (Tricas & McCosker 1984).
+BASES.shark.body.finSkin = 1; BASES.orca.body.finSkin = 1;
+Object.assign(BASES.shark.body.dorsal[0], { at: .247, len: .27, h: .33 }); Object.assign(BASES.shark.body.limbs[0], { at: .72, len: .5, chord: .24 }); Object.assign(BASES.shark.body.tail.fin, { span: .55, len: .36 });
+BASES.shark.body.head = { len: .59, r: .15, asp: 1, pitch: 0,
+  skull: { kind: 'shark', idle: 'agape', upperOn: 'lip', lining: [.8, .6, .6], lipDark: 0, paint: 'shark', belly: [-.1, -.03], moves: { lip: [.03, -.05, -.1] }, gills: [-.135, .075, .26],
+    hinge: { x: .3, y: -.205, z: .23 }, seam: { x: .675, y: -.155 }, corner: .396, open: 30, gape: 56,   /* the jaw joint lies just behind the corner of the mouth; the head is modelled open wide enough that the two lips are separate surfaces from the corner on */ lipFront: .02, chin: [.64, -.2],
+    mouth: { hw: .29, hwIn: .235, past: .03 }, tip: { x: .998, y: -.004, r: .05 }, eyeX: .68, lip: { a: [.45, -.18], b: [.66, -.157] },
+    parts: [
+      { a: [-.06, .03, 0], b: [.3, .06, 0], r: [.29, .245], asp: 1.02 },                                         // back of the head, running into the trunk; above the lip line from the jaw joint forward
+      { a: [.3, .04, 0], b: [.72, .0, 0], r: [.24, .16], asp: .95 },                                             // over the jaws: its underside is the line of the upper lip
+      { a: [.7, .0, 0], b: [.932, -.004, 0], r: [.165, .066], asp: .95 },                                        // the snout: a fat, blunt cone
+      { mir: 1, a: [.24, -.085, .16], b: [.6, -.06, .1], r: [.13, .09] },                                        // the head is broad and flat underneath: the sides, down to the lips
+      { a: [.45, { lip: .03 }, 0], b: [.55, { lip: .03 }, 0], r: [.18, .12], asp: .2, fine: 1 },                 // roof of the mouth
+      { on: 'lip', mir: 1, a: [.41, { lip: .03 }, .233], b: [.625, { lip: .03 }, .095], r: .034, fine: 1 },      // upper jaw, one side
+      { on: 'lip', a: [.64, { lip: .03 }, -.095], b: [.64, { lip: .03 }, .095], r: .034, fine: 1 },              // and across the front
+      { on: 'jaw', a: [.47, { lip: -.04 }, 0], b: [.55, { lip: -.036 }, 0], r: [.19, .12], asp: .2 },            // lower jaw: the floor of the mouth, broad and flat
+      { on: 'jaw', mir: 1, a: [.41, { lip: -.02 }, .228], b: [.61, { lip: -.02 }, .09], r: .03, fine: 1 },       // its rim, which carries the teeth
+      { on: 'jaw', a: [.63, { lip: -.02 }, -.085], b: [.63, { lip: -.02 }, .085], r: .03, fine: 1 },
+      { on: 'skull+jaw', mir: 1, a: [.22, -.11, .2], b: [.37, { lip: -.05 }, .215], r: [.075, .05], fine: 1 },    // the fold of skin over the hinge
+      { on: 'skull+jaw', a: [.05, -.22, 0], b: [.47, { lip: -.05 }, 0], r: [.1, .06], asp: .7 } ],                 // the throat, which stretches as the jaw drops
+    spots: [[.796, -.1, .06, .012]],                                                                              // nostrils, under the snout
+    teeth: { upper: { rows: [{ n: 13, rows: 2, x0: .42, x1: .645, z: .232, len: .043, w: .04, th: .011, shape: 2, tint: 1, sizes: [1, .96, .55, .92, .86, .78, .68, .58, .48, .4, .32, .26, .2], lean: .1, sink: -.016 }] },
+      lower: { rows: [{ n: 12, rows: 2, x0: .42, x1: .635, z: .224, len: .036, w: .027, th: .011, shape: 2, tint: 1, sizes: [1, .95, .9, .82, .72, .62, .52, .44, .36, .3, .25, .2], lean: .08, sink: -.008 }] } } },
+  eye: { r: .015, fwd: .68, up: .2, side: .95, look: .3, tilt: 0, kind: 'lidless' } };
+// Killer whale. A stranded 4.95 m male measured (Visser & Fertl 2000), as % of length to the fluke notch: tip of the upper jaw to
+// the corner of the mouth 12.5, to the eye 12.7, to the blowhole 11.1, to the flipper 21.2, to the front of the dorsal fin 53.9.
+// So the mouth runs back almost to the eye, the blowhole sits ahead of the eye, and the dorsal fin stands at mid-body. 10 to 14
+// teeth in each half of each jaw, big cones that interlock (Heyning & Dahlheim 1988); the lower jaw white to the lips; a white
+// oval behind and above the eye.
+// The body: stout, deepest just ahead of the dorsal fin, the tail stock tall and narrow right down to the flukes; flippers that are
+// broad round paddles (16% of body length long, 10.5% wide on the measured animal); flukes 29% of body length across.
+Object.assign(BASES.orca.body.torso, { r: [.2, .27, .27, .14], asp: [1.12, 1.05, 1.05, 1.05] });   // the trunk narrows inside the head, so that none of it lies in the mouth: the head's own shapes carry the outline there
+Object.assign(BASES.orca.body.tail, { len: .85, segs: 10, r: [.2, .125, .055], asp: [1.12, 1.22, 1.35], fin: { type: 'h', span: .35, len: .22, notch: .5 } });   // only a little taller than wide: a whale bends its tail up and down, and a tall section pinches at every joint when it does
+Object.assign(BASES.orca.body.dorsal[0], { at: .1, len: .24 }); Object.assign(BASES.orca.body.limbs[0], { at: .83, len: .37, chord: .245, sweep: .55, rise: -.55, paddle: .28 });
+Object.assign(BASES.orca.skin, { bellyAt: .72 });
+BASES.orca.body.head = { len: .46, r: .19, asp: 1, pitch: 0,
+  skull: { kind: 'whale', idle: 'shut', lining: [.6, .28, .31], lipDark: 0, paint: 'orca', belly: [-.33, -.062], patch: [-.2, .16, .21, .075], flank: [.58, .84, .61, .72], blow: .42,
+    hinge: { x: .15, y: -.29, z: .34 }, seam: { x: .97, y: -.07 }, corner: .34, open: 30, gape: 44, lipFront: .02, chin: [.93, -.14],   /* the jaw joint is at the back of the skull, well behind the corner of the mouth */
+    mouth: { hw: .36, hwIn: .255, past: .03 }, tip: { x: .99, y: -.03, r: .08 }, eyeX: .33,
+    parts: [
+      { a: [-.35, .1, 0], b: [.28, .13, 0], r: [.48, .37], asp: 1 },                                             // back of the head, as thick as the body, but only down to the lip line: below that is jaw and throat, which move
+      { a: [-.4, -.1, 0], b: [-.1, -.22, 0], r: [.46, .25], asp: 1 },                                            // the underside behind the jaw joint
+      { a: [.3, .08, 0], b: [.68, .055, 0], r: [.41, .235], asp: .95 },                                          // the melon: the forehead slopes straight down to the snout
+      { a: [.62, .01, 0], b: [.915, -.03, 0], r: [.25, .075], asp: .82 },                                        // the upper jaw: hardly a beak at all
+      { mir: 1, a: [.05, -.08, .29], b: [.62, -.045, .13], r: [.21, .09] },                                      // the sides of the head, down to the lips and no lower: nothing of the skull may hang below the lip line where the jaw shuts against it
+      { a: [.4, { lip: .03 }, 0], b: [.84, { lip: .03 }, 0], r: [.21, .09], asp: .22, fine: 1 },                 // roof of the mouth
+      { mir: 1, a: [.36, { lip: .037 }, .262], b: [.9, { lip: .03 }, .07], r: [.045, .036], fine: 1 },           // upper lip: it and the lower one overlap by a hair, so they seal without burying each other
+      { a: [.925, { lip: .03 }, -.06], b: [.925, { lip: .03 }, .06], r: .036, fine: 1 },
+      { on: 'jaw', mir: 1, a: [.36, { lip: -.037 }, .26], b: [.895, { lip: -.03 }, .068], r: [.045, .036], fine: 1 },   // lower lip
+      { on: 'jaw', a: [.92, { lip: -.03 }, -.058], b: [.92, { lip: -.03 }, .058], r: .036, fine: 1 },
+      { on: 'jaw', a: [.4, { lip: -.115 }, 0], b: [.885, { lip: -.06 }, 0], r: [.25, .08], asp: .5 },            // lower jaw
+      { on: 'skull+jaw', a: [-.05, -.3, 0], b: [.27, { lip: -.17 }, 0], r: [.2, .12], asp: .9 },                 // throat: it ends behind the corner of the mouth, so the mouth opens all the way back to it
+      { on: 'skull+jaw', mir: 1, a: [.04, -.2, .34], b: [.24, { lip: -.08 }, .3], r: [.09, .055], fine: 1 } ],    // the fold behind the corner of the mouth
+    spots: [[.42, .4, 0, .03]],                                                                                   // blowhole
+    teeth: { upper: { rows: [{ n: 12, x0: .4, x1: .9, z0: .03, z: .205, arch: .75, len: .055, w: .03, th: .026, shape: 3, taper: .25, lean: .04, sink: -.03 }] },
+      lower: { rows: [{ n: 12, x0: .42, x1: .875, z0: .03, z: .195, arch: .75, len: .05, w: .03, th: .026, shape: 3, taper: .25, lean: .02, sink: -.024 }] }, tongue: [.38, .8, .13, .035] } },
+  eye: { r: .011, fwd: .33, up: -.24, side: .92, look: .35, tilt: 0, kind: 'lidded', tall: .55 } };
+// Carp (a koi is a coloured carp). A deep head with a convex forehead, a third of the length of the fish without its tail fin
+// (standard length 2.62 to 3.35 head lengths; total length 1.20 to 1.32 standard lengths: Mosad, mirror carp), the eye high on the
+// head, a small mouth at the very front with no teeth in the jaws, shot forward into a tube to feed, two barbels at each side of
+// it, the rear one the larger (Farag et al. 2014), and a bony gill cover that pumps water and can be flared.
+BASES.fish = {
+  body: { scale: .22, habitat: 'water', float: 1.1, finSkin: 1, swim: { c0: .12, p: 1.8, n: 1, amp: .34 }, torso: { len: 1, segs: 6, r: [.1, .19, .19], asp: [1.5, 1.6, 1.55], breath: 0 },
+    head: { len: .71, r: .19, asp: 1.5, pitch: 0,
+      skull: { kind: 'fish', idle: 'pump', lining: [.8, .55, .52], lipDark: 0, paint: 'fish', moves: { lip: [.075, -.02, -.12] }, gillEdge: [-.03, .3],
+        hinge: { x: .78, y: -.13, z: .1 }, seam: { x: .985, y: -.055 }, corner: .86, open: 28, gape: 50, lipFront: .015, chin: [.94, -.11],
+        mouth: { hw: .13, hwIn: .085, past: .02 }, tip: { x: .995, y: -.03, r: .06 }, eyeX: .62, lip: { a: [.8, .0], b: [.95, -.03] },
+        gill: { x: .43, y: -.03, z: .225, len: .36 },
+        parts: [
+          { a: [-.05, .0, 0], b: [.4, .0, 0], r: [.27, .26], asp: 1.55 },                                         // the back of the head, as deep as the body
+          { a: [.35, .02, 0], b: [.8, .02, 0], r: [.25, .1], asp: 1.4 },                                          // forehead and snout
+          { on: 'lip', a: [.83, -.008, 0], b: [.94, -.025, 0], r: [.082, .055], asp: 1.05, fine: 1 },             // the upper jaw, which slides forward
+          { on: 'jaw', a: [.82, { lip: -.06 }, 0], b: [.925, { lip: -.045 }, 0], r: [.095, .055], asp: .7, fine: 1 },   // lower jaw
+          { on: 'skull+jaw', a: [.5, -.3, 0], b: [.83, { lip: -.075 }, 0], r: [.14, .07], asp: 1.1 },             // throat
+          { on: 'gill', mir: 1, a: [.4, -.03, .245], b: [.14, -.05, .262], r: [.16, .19], asp: .16, u: 'side', fine: 1 } ],   // the gill cover: a plate hinged at its front edge
+        spots: [[.8, .1, .085, .013]],                                                                            // nostrils
+        barbels: [[.9, -.03, .08, .035, .008, 1], [.86, -.05, .1, .07, .011, 1]] },                               // x, y, z, length, thickness, rides on the skull?
+      eye: { r: .04, fwd: .62, up: .42, side: .92, look: .12, tilt: 4, kind: 'lidless' } },
+    tail: { len: .45, segs: 5, pitch: 0, r: [.1, .045], asp: [1.5, 1.7], fin: { type: 'v', span: .42, low: 1, len: .56, notch: .55 } },
+    dorsal: [{ type: 'fin', at: .4, len: .64, h: .19, sweep: .6, th: .028 }],
+    limbs: [{ kind: 'fin', at: .93, len: .3, chord: .15, sweep: .7, rise: -.55 }, { kind: 'fin', at: .45, len: .22, chord: .12, sweep: .8, rise: -.8, up: -.85 }] },
+  skin: { surface: 'scales', pattern: 'none', base: '#8a6a34', belly: '#e6d9a8', pat: '#4a3a1c', counter: .8, sharp: .2, gloss: .6, eye: '#c9a13a', whisker: '#b08a5a' }, motion: { gait: 'swim' }, latin: ['Cyprinus', 'carpio'], tags: 'fish',
+};
+LEX.fish = P2('fish', { skin: 'koi', skinP: { eye: '#d9b44a', whisker: '#e3a58c' }, latin: ['Cyprinus', 'rubrofuscus'] }); LEX.koi = LEX.fish; LEX.carp = P2('fish'); LEX.goldfish = P2('fish', { mods: { size: .4 }, skinP: { base: '#f08a1c', belly: '#f6c25a', pattern: 'none', eye: '#e9c04a', whisker: '#f0a050' }, latin: ['Carassius', 'auratus'] });
+// Bottlenose dolphin, from the killer whale's head: a short beak set off from the melon by a crease, the lower jaw reaching a little
+// past the upper; 20 to 26 teeth each side above and 18 to 24 below, cones 12 to 17 mm tall; the mouth 319 mm long on a 2.9 m
+// animal (Mammals of Texas). In feeding trials the jaws opened 25.5 degrees on average, give or take 8.5 (Bloodworth & Marshall 2005).
+const DOLPHIN_HEAD = (() => { const H = JSON.parse(JSON.stringify(BASES.orca.body.head)), K = H.skull; K.ref = 'dolphin'; K.paint = 'dolphin'; K.patch = [0, 0, 0, 0]; K.belly = [-.33, -.075];
+  Object.assign(K, { hinge: { x: .15, y: -.29, z: .3 }, seam: { x: .975, y: -.08 }, corner: .385, gape: 34, tip: { x: .99, y: -.055, r: .06 }, chin: [.97, -.13], eyeX: .33, blow: .34, mouth: { hw: .3, hwIn: .2, past: .03 } });
+  K.parts = [
+    { a: [-.35, .08, 0], b: [.28, .11, 0], r: [.42, .32], asp: 1 },
+    { a: [-.4, -.1, 0], b: [-.1, -.2, 0], r: [.4, .22], asp: 1 },
+    { a: [.3, .08, 0], b: [.63, .1, 0], r: [.33, .17], asp: .98 },                                                // the melon, ending in a crease
+    { a: [.6, -.0, 0], b: [.93, -.055, 0], r: [.14, .06], asp: .75 },                                             // the beak
+    { mir: 1, a: [.05, -.07, .23], b: [.6, -.05, .1], r: [.18, .08] },
+    { a: [.42, { lip: .03 }, 0], b: [.88, { lip: .025 }, 0], r: [.16, .06], asp: .22, fine: 1 },
+    { mir: 1, a: [.4, { lip: .034 }, .2], b: [.92, { lip: .026 }, .045], r: [.04, .03], fine: 1 },
+    { on: 'jaw', mir: 1, a: [.4, { lip: -.034 }, .2], b: [.94, { lip: -.026 }, .045], r: [.04, .03], fine: 1 },
+    { on: 'jaw', a: [.42, { lip: -.1 }, 0], b: [.93, { lip: -.045 }, 0], r: [.2, .058], asp: .5 },                // lower jaw: a touch longer than the upper
+    { on: 'skull+jaw', a: [-.05, -.28, 0], b: [.3, { lip: -.15 }, 0], r: [.18, .11], asp: .9 } ];
+  K.spots = [[.34, .43, 0, .028]];
+  K.teeth = { upper: { rows: [{ n: 22, x0: .44, x1: .95, z0: .02, z: .15, arch: .8, len: .03, w: .015, th: .014, shape: 3, taper: .2, lean: .03, sink: -.016 }] },
+    lower: { rows: [{ n: 21, x0: .45, x1: .96, z0: .02, z: .145, arch: .8, len: .03, w: .015, th: .014, shape: 3, taper: .2, lean: .02, sink: -.014 }] }, tongue: [.42, .86, .09, .03] };
+  H.eye = { r: .012, fwd: .33, up: -.36, side: .92, look: .35, tilt: 0, kind: 'lidded', tall: .55 }; return H; })();
+LEX.dolphin = P2('orca', { mods: { size: .45, girth: .85 }, body: { head: DOLPHIN_HEAD, dorsal: [{ type: 'fin', at: .22, len: .22, h: .2, sweep: .75 }] }, skinP: { base: '#47545f', belly: '#d9e0e3', sharp: .75, eyePatch: 0, gloss: .45, bellyAt: .7 }, latin: ['Tursiops', 'truncatus'] });
+// A rorqual (the blue whale), from the same head: no teeth but a curtain of baleen plates hanging from the upper jaw, no melon,
+// a broad flat upper jaw and a deeper, wider lower one. A minke whale's lower jaw was measured dropping about 40 degrees in a
+// lunge, where older drawings showed 90 (Arnold, Birtles, Sobtzick, Matthews & Dunstan 2005).
+const RORQUAL_HEAD = (() => { const H = JSON.parse(JSON.stringify(BASES.orca.body.head)), K = H.skull; K.ref = 'rorqual'; K.paint = 'whale'; K.patch = [0, 0, 0, 0]; K.flank = [0, 0, 0, 0]; K.belly = [-.36, -.1];
+  Object.assign(K, { hinge: { x: .12, y: -.27, z: .34 }, seam: { x: .975, y: -.1 }, corner: .3, gape: 50, tip: { x: .99, y: -.07, r: .07 }, chin: [.97, -.2], eyeX: .29, blow: .3, lining: [.55, .3, .32], mouth: { hw: .4, hwIn: .3, past: .03 } });
+  K.parts = [
+    { a: [-.35, .1, 0], b: [.26, .12, 0], r: [.48, .36], asp: .95 },
+    { a: [-.4, -.1, 0], b: [-.12, -.2, 0], r: [.46, .24], asp: 1 },
+    { a: [.22, .06, 0], b: [.9, -.04, 0], r: [.36, .09], asp: .62 },                                              // the upper jaw: broad, flat, a shallow U from above
+    { mir: 1, a: [.05, -.08, .3], b: [.6, -.06, .2], r: [.2, .09] },
+    { a: [.36, { lip: .03 }, 0], b: [.86, { lip: .03 }, 0], r: [.26, .1], asp: .2, fine: 1 },
+    { mir: 1, a: [.32, { lip: .034 }, .31], b: [.9, { lip: .03 }, .1], r: [.045, .036], fine: 1 },
+    { a: [.93, { lip: .03 }, -.09], b: [.93, { lip: .03 }, .09], r: .036, fine: 1 },
+    { on: 'jaw', mir: 1, a: [.32, { lip: -.034 }, .325], b: [.92, { lip: -.03 }, .11], r: [.05, .04], fine: 1 },      // the lower jaw bows out wider than the upper
+    { on: 'jaw', a: [.95, { lip: -.03 }, -.1], b: [.95, { lip: -.03 }, .1], r: .04, fine: 1 },
+    { on: 'jaw', a: [.42, { lip: -.14 }, 0], b: [.88, { lip: -.08 }, 0], r: [.32, .12], asp: .5 },                // and is deep: the throat pouch hangs from it
+    { on: 'skull+jaw', a: [-.05, -.3, 0], b: [.27, { lip: -.2 }, 0], r: [.2, .14], asp: .9 },
+    { on: 'skull+jaw', mir: 1, a: [.02, -.2, .34], b: [.22, { lip: -.08 }, .32], r: [.09, .055], fine: 1 } ];
+  K.spots = [[.3, .42, 0, .03]];
+  K.teeth = { upper: { rows: [{ n: 46, x0: .36, x1: .9, z0: .06, z: .27, arch: .8, len: .13, w: .016, th: .004, shape: 4, tint: 2, taper: .5, lean: -.12, sink: -.01 }] }, lower: { rows: [] }, tongue: [.36, .82, .2, .03] };
+  H.eye = { r: .008, fwd: .29, up: -.3, side: .92, look: .3, tilt: 0, kind: 'lidded', tall: .55 }; return H; })();
+LEX.whale = P2('orca', { mods: { size: 5 }, skinP: { base: '#3c4a57', belly: '#aab4b8', sharp: .75, eyePatch: 0, bellyAt: .72, gloss: .4 }, body: { head: RORQUAL_HEAD, dorsal: [{ type: 'fin', region: 'tail', at: .4, len: .1, h: .07, sweep: .7 }], limbs: [{ kind: 'fin', at: .83, len: .34, chord: .14, sweep: .7, rise: -.5, paddle: .42 }] }, latin: ['Balaenoptera', 'musculus'] });
+// The built heads, by name, for any body that asks for one with head.plan.
+CH.HEADS = { cat: BASES.tiger.body.head, shark: BASES.shark.body.head, whale: BASES.orca.body.head, dolphin: DOLPHIN_HEAD, rorqual: RORQUAL_HEAD, fish: BASES.fish.body.head };
+// What the mouths are measured against. Lengths are % of body length: for a shark the total length with the tail lobe laid back
+// (its natural length is 96.9% of that on the measured animal), for a whale the length to the notch of the flukes.
+CH.ANATOMY = {
+  shark: { name: 'white shark', src: 'De Maddalena et al. 2003 (5.83 m); Tricas & McCosker 1984',
+    toMouth: 6.0, mouthLen: 5.15, mouthWide: 8.58, toEye: 5.49, toGill: 20.93, gillHigh: [9.43, 10.29], teeth: [26, 24], toothHigh: .79, toDorsal: 37.74, snoutLift: [30, 40], biteTime: [.75, 1.71], openTime: .14 },
+  whale: { name: 'killer whale', src: 'Visser & Fertl 2000 (4.95 m male); Heyning & Dahlheim 1988',
+    toCorner: 12.5, toEye: 12.7, toBlowhole: 11.1, toFlipper: 21.2, toDorsal: 53.9, teethPerHalf: [10, 14] },
+  dolphin: { name: 'bottlenose dolphin', src: 'Mammals of Texas (2.9 m male); Bloodworth & Marshall 2005', toCorner: 11.0, teethUpperHalf: [20, 26], teethLowerHalf: [18, 24], toothHigh: [.41, .59], gape: [17, 34] },
+  rorqual: { name: 'rorqual', src: 'Arnold et al. 2005 (minke whale lunges)', gape: [35, 45] },
+  fish: { name: 'carp', src: 'Mosad (mirror carp); FishBase (wild carp); Farag et al. 2014',
+    headInSL: [29.9, 38.2], tlOverSl: [1.2, 1.32], depthInSL: [20.8, 31.3], teeth: [0, 0], barbels: 4 } };
+// The mouth of a built animal, measured the way the real one was: where it sits, how big it is, how many teeth and how tall, and
+// from the bite itself how far the snout lifts and how long it takes. Each row is compared with the figure in ANATOMY.
+CH.mouthCheck = function (rig, M) {
+  const F = rig.faces && rig.faces[0], A = F && CH.ANATOMY[F.ref]; if (!A) return null;
+  const hi = rig.headInfo[0], X = F.X, tip = hi.tip, fin = (rig.body.tail && rig.body.tail.fin) || {}, along = p => (tip[0] - p[0]) * X[0] + (tip[1] - p[1]) * X[1] + (tip[2] - p[2]) * X[2];
+  const BL = F.ref === 'shark' ? (rig.length + (fin.len || 0)) / .9691 : rig.length + (fin.len || 0) * (fin.notch ?? .45), pc = v => v / BL * 100, rows = []; let bad = 0;
+  const row = (what, got, want, tol, unit) => { const rng = Array.isArray(want), ok = rng ? got >= want[0] * (1 - tol) && got <= want[1] * (1 + tol) : Math.abs(got - want) <= Math.abs(want) * tol; rows.push({ what, got: (unit === '' ? (Number.isInteger(got) ? String(got) : (+got).toFixed(2)) : (+got).toFixed(got < 3 ? 2 : 1)) + (unit ?? '%'), want: (rng ? want.join(' to ') : want) + (unit ?? '%'), ok }); if (!ok) bad++; };
+  const hb = rig.bones[F.hb], at = x => [F.O[0] + X[0] * x * F.L, F.O[1] + X[1] * x * F.L, F.O[2] + X[2] * x * F.L], eye = rig.eyes.find(e => e.bone === F.hb), up1 = rig.teeth.filter(t => !t.lower && !t.row), lo1 = rig.teeth.filter(t => t.lower && !t.row);
+  if (A.headInSL) { const SL = rig.length, Tq = rig.body.torso, dep = Math.max(...[0, .25, .5, .75, 1].map(u => { const pr = (v, u) => Array.isArray(v) ? (u < .5 ? v[0] + (v[1] - v[0]) * u * 2 : v[1] + (v[2 % v.length] - v[1]) * (u - .5) * 2) : v; return 2 * pr(Tq.r, u) * pr(Tq.asp ?? 1, u); }));
+    row('head, as a share of the length without the tail fin', F.L / SL * 100, A.headInSL, 0); row('length with the tail fin, over the length without', (SL + (fin.len || 0)) / SL, A.tlOverSl, 0, ''); row('depth of the body, as a share of that length', dep / SL * 100, A.depthInSL, 0); row('barbels', (F.hairs || []).length, A.barbels, 0, ''); }
+  if (A.toMouth != null) row('snout tip to the mouth', pc(along(at(F.seamX))), A.toMouth, .12);
+  if (A.toCorner != null) row('tip of the jaw to the corner of the mouth', pc(along(at(F.cornerX))), A.toCorner, .12);
+  if (A.mouthLen != null) row('mouth, front to corner', pc((F.seamX - F.cornerX) * F.L), A.mouthLen, .12);
+  if (A.mouthWide != null) row('mouth, corner to corner', pc(2 * F.arch[2]), A.mouthWide, .12);
+  if (A.toEye != null && eye) row(F.ref === 'shark' ? 'snout tip to the front of the eye' : 'tip of the jaw to the eye', pc(along(eye.c) - (F.ref === 'shark' ? eye.r : 0)), A.toEye, .12);
+  if (A.toBlowhole != null && F.blow != null) row('tip of the jaw to the blowhole', pc(along(at(F.blow))), A.toBlowhole, .12);
+  if (A.toGill != null && F.gillsAt) { row('snout tip to the first gill slit', pc(along(at(F.gillsAt[0]))), A.toGill, .1); row('height of the gill slits', pc(2 * F.gillsAt[2] * F.L), A.gillHigh, .1); }
+  const fl = rig.limbs.find(l => l.kind === 'fin'), dz = (rig.body.dorsal || [])[0], T = rig.body.torso;
+  if (A.toFlipper != null && fl) row('tip of the jaw to the flipper', pc(along(rig.bones[fl.bones[0]].head) - (fl.spec.chord || 0) / 2), A.toFlipper, .12);
+  if (A.toDorsal != null && dz) row('snout tip to the front of the dorsal fin', pc(F.L + T.len * (1 - dz.at) - dz.len / 2), A.toDorsal, .12);
+  if (A.teeth) { row('teeth in the front row, upper jaw', up1.length, A.teeth[0], 0, ''); row('teeth in the front row, lower jaw', lo1.length, A.teeth[1], 0, ''); }
+  if (A.teethUpperHalf) { row('teeth in each half of the upper jaw', up1.length / 2, A.teethUpperHalf, 0, ''); row('teeth in each half of the lower jaw', lo1.length / 2, A.teethLowerHalf, 0, ''); }
+  if (A.teethPerHalf) { row('teeth in each half of the upper jaw', up1.length / 2, A.teethPerHalf, 0, ''); row('teeth in each half of the lower jaw', lo1.length / 2, A.teethPerHalf, 0, ''); }
+  if (A.toothHigh != null && up1.length) row('height of the biggest upper tooth', pc(Math.max(...up1.map(t => t.len))), A.toothHigh, Array.isArray(A.toothHigh) ? .05 : .15);
+  if (M && M.gestLen && M.gestLen.bite && (A.snoutLift || A.biteTime || A.gape)) { const keepA = M.act, keepL = M.mo.alive, keepJ = M.jawSet; M.mo.alive = 0; M.jawSet = null; M.act = null; M.pose(0, -1);
+    const pit = () => Math.asin(Math.max(-1, Math.min(1, m3v(rig.D[F.hb], F.X)[1]))) * 57.2958, gp = () => { const a = m3v(rig.D[F.hb], F.nA), b = m3v(rig.D[F.jb], F.nB); return Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 57.2958; }, p0 = pit(), S = [];
+    M.act = { kind: 'bite', t0: 0 }; for (let t = 0; t <= M.gestLen.bite; t += 1 / 240) { M.pose(0, t); S.push({ t, p: pit() - p0, g: gp() }); } M.act = keepA; M.mo.alive = keepL; M.jawSet = keepJ; M.pose(0, 0);
+    const mp = S.reduce((a, s) => s.p > a.p ? s : a), mg = S.reduce((a, s) => s.g > a.g ? s : a), t10 = S.find(s => s.g > .1 * mg.g), t90 = S.find(s => s.g > .9 * mg.g), tOn = S.find(s => s.p > .08 * mp.p || s.g > .08 * mg.g), shutAt = S.find(s => s.t > mg.t && s.g < .08 * mg.g), tOff = S.find(s => shutAt && s.t > shutAt.t && s.p < .08 * mp.p);
+    if (A.snoutLift) row('snout lift in the bite', mp.p, A.snoutLift, .05, ' deg'); if (A.gape) row('widest the jaws open in the bite', mg.g, A.gape, .05, ' deg');
+    if (A.openTime != null && t10 && t90) row('time for the lower jaw to drop', t90.t - t10.t, A.openTime, .4, ' s'); if (A.gapeTime != null && t10 && t90) row('time for the jaws to open', t90.t - t10.t, A.gapeTime, .4, ' s');
+    if (A.biteTime && tOn && tOff) row('the whole bite, snout up to snout down', tOff.t - tOn.t, A.biteTime, .05, ' s'); }
+  return { name: A.name, src: A.src, rows, bad };
+};
 // Hawks and eagles carry the eye deep under a bony brow, the supraorbital ridge, which gives them their fierce look; owls have none.
 Object.assign(BASES.eagle.body.head.eye, { look: 1.4, set: .55, tall: .85 });
 BASES.ant.skin.eye = '#1c0f08'; BASES.crab.skin.eye = '#141010'; BASES.shark.skin.eye = '#0b1018'; BASES.orca.skin.eye = BASES.orca.skin.eye || '#1a1410';   // insect and crab eyes are dark, not amber                                     // a mammal: it has lids, though it lives among fish
@@ -140,6 +319,7 @@ body.torso {len, segs (bones, 2-20), r (rear -> front), asp, pitch (0 horizontal
 body.upper {len, segs, pitch, r (base -> top), asp}: a second trunk section rising from the front of the torso: a centaur's human torso, a mantis' long raised prothorax. Limbs with region "upper" grow from it.
 body.neck {len, segs, pitch (angle above horizontal the neck points), pitch0 (same at its base), curve, r, asp}
 body.head {len, r, asp, pitch (negative = nose down), taper, jaw (false = no lower jaw),
+  plan: cat | shark | whale | dolphin | rorqual | fish. A ready-built head with a jaw that opens, teeth, and a bite and threat display to match: cat (big cats: fangs, lips, whiskers, roar), shark (underslung jaws, rows of triangular teeth, gill slits), whale (killer whale: cone teeth, melon, blowhole), dolphin (beak, many small teeth), rorqual (baleen), fish (carp: small protrusible mouth, gill covers, barbels). When plan is given, len is the whole head and snout, jaw and eye are taken from the plan. Use it for any animal that should bite: it is far better than a snout.
   eye {kind, pupil, set, r, fwd (0 back -> 1 front of the head; beyond 1 it lies out along the snout, as a shark's does), up, side (0 centre -> 1 on the cheek), look, tilt, tall, slant, rim, rows},
     kind: lidded (mammals, birds, frogs, most reptiles: an eyeball behind lids that blink) | lidless (fish, snakes, geckos, octopus: a round unblinking eye flush with the head) | compound (insects, crabs, shrimps: a faceted dome) | simple (spiders, scorpions, centipedes: small glossy beads, several pairs) | turret (chameleons: a scaly cone with a pinhole, each eye swivelling on its own)
     pupil: round (most animals) | slit (vertical: small cats, foxes, crocodiles, vipers, geckos) | bar (horizontal: horses, goats, sheep, deer, toads, octopus)

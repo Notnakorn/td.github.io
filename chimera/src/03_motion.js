@@ -107,22 +107,84 @@ CH.makeMotion = function (rig, mo) {
   //         large; here with the eyes narrowed and the head pushed forward. A breath in first; the lips move before the jaw and let go after it.
   //   bite  a rock back, a lunge with the neck reaching out and the mouth opening on the way, the jaw snapping shut at full reach,
   //         a hold with a tug, and the way back.
-  const seg = (x, a, b) => clamp((x - a) / (b - a), 0, 1), ease = x => x * x * (3 - 2 * x), G0 = () => ({ jaw: 0, snarl: 0, squint: 0, pupil: 0, ears: 0, np: 0, ny: 0, hp: 0, hy: 0, root: [0, 0, 0], busy: 0 });
-  M.gestLen = { roar: 3.6, bite: 1.9 };
+  const seg = (x, a, b) => clamp((x - a) / (b - a), 0, 1), ease = x => x * x * (3 - 2 * x), G0 = () => ({ jaw: 0, snarl: 0, squint: 0, pupil: 0, ears: 0, np: 0, ny: 0, hp: 0, hy: 0, root: [0, 0, 0], busy: 0, gill: 0, roll: 0, fins: 0, arch: 0, claw: 0, pinch: 0, spread: 0, dark: 0 });
+  // Which set of gestures an animal plays is decided by how its head is built (cat, shark, whale, fish), or, for an animal with no
+  // skull at all, by its body (crab: claws; octopus: arms round a mouth). Every set has the same two: a bite (or strike), and a
+  // threat display, which on a cat is the roar.
+  const faceOf = hI => (rig.faces || []).find(f => f.hI === (hI || 0)) || (rig.faces || [])[0];
+  M.plan = (() => { const F = faceOf(0); if (F) return F.plan || 'cat'; if (body.gait === 'sidle' && limbs.some(l => l.kind === 'arm' && l.spec && l.spec.claw)) return 'crab'; if (body.jet) return 'octopus'; return null; })();
+  M.gestLen = ({ cat: { roar: 3.6, bite: 1.9 }, shark: { roar: 4.6, bite: 2.3 }, whale: { roar: 3.4, bite: 2.0 }, fish: { roar: 3.2, bite: 1.1 }, crab: { roar: 3.4, bite: 1.6 }, octopus: { roar: 3.8, bite: 2.2 } })[M.plan] || {};
+  // A big animal is slower at it: a blue whale's lunge takes seconds where a killer whale's snap takes a fraction of one.
+  M.tempo = M.plan === 'whale' ? clamp(Math.sqrt(rig.length * (rig.scale || 1) / 6), 1, 3) : 1; if (M.tempo !== 1) for (const k in M.gestLen) M.gestLen[k] *= M.tempo;
+  M.gestName = M.plan === 'cat' ? { roar: 'Roar', bite: 'Bite' } : M.plan === 'crab' ? { roar: 'Threat', bite: 'Pinch' } : M.plan === 'octopus' ? { roar: 'Threat', bite: 'Grab' } : { roar: 'Threat', bite: 'Bite' };
   M.gest = function (t, hI) {
-    const G = G0(), A = M.act; if (!A || !(M.gestLen[A.kind] > 0)) return G; const x = t - A.t0 - (hI || 0) * .12, Lb = rig.length, hh = rig.hipH || Lb * .3; if (x < 0 || x > M.gestLen[A.kind]) return G;
-    if (A.kind === 'roar') {
+    const G = G0(), A = M.act; if (!A || !(M.gestLen[A.kind] > 0)) return G; const x0 = t - A.t0 - (hI || 0) * .12, Lb = rig.length, hh = rig.hipH || Lb * .3; if (x0 < 0 || x0 > M.gestLen[A.kind]) return G; const x = x0 / M.tempo;
+    const P = M.plan, K = A.kind;
+    if (P === 'cat' && K === 'roar') {
       const draw = ease(seg(x, 0, .3)) * (1 - ease(seg(x, .3, .52))), on = ease(seg(x, .3, .58)) * (1 - ease(seg(x, 2.15, 2.85)));
       G.jaw = on * (.76 + .03 * Math.sin(x * 58)); G.snarl = ease(seg(x, .2, .48)) * (1 - ease(seg(x, 2.4, 3.2)));
       G.ears = ease(seg(x, .04, .38)) * (1 - ease(seg(x, 2.7, 3.6))); G.squint = .55 * on + .2 * draw; G.pupil = ease(seg(x, .1, .5)) * (1 - ease(seg(x, 2.6, 3.5)));
       G.np = .05 * draw - .1 * on; G.hp = -.1 * draw + .2 * on + .012 * on * Math.sin(x * 61); G.hy = .016 * on * Math.sin(x * 47);
       G.root = [Lb * (-.012 * draw + .028 * on), -hh * .03 * on, 0]; G.busy = Math.max(draw, on);
-    } else {
+    } else if (P === 'cat') {
       const back = ease(seg(x, 0, .2)) * (1 - ease(seg(x, .2, .32))), go = ease(seg(x, .2, .4)) * (1 - ease(seg(x, .95, 1.75))), snap = seg(x, .4, .455), tug = ease(seg(x, .47, .58)) * (1 - ease(seg(x, .8, 1.1)));   /* the tug starts once the teeth have met, not while they are closing */
       G.jaw = .85 * ease(seg(x, .05, .33)) * (1 - snap) + .03 * tug; G.snarl = .85 * ease(seg(x, .04, .3)) * (1 - ease(seg(x, .5, 1.3)));
       G.ears = ease(seg(x, 0, .22)) * (1 - ease(seg(x, 1.05, 1.85))); G.squint = .25 * go + .5 * Math.max(tug, snap * (1 - ease(seg(x, .8, 1.1)))); G.pupil = ease(seg(x, 0, .2)) * (1 - ease(seg(x, 1.1, 1.8)));
       G.np = .09 * back - .3 * go; G.hp = -.06 * back + .17 * go - .09 * tug; G.hy = .07 * tug * Math.sin((x - .47) * 31);
       G.root = [Lb * (-.03 * back + .075 * go - .016 * tug), -hh * (.03 * back + .06 * go), 0]; G.busy = Math.max(back, go);
+    } else if (P === 'shark' && K === 'bite') {
+      // Tricas & McCosker's five parts, in their order: the snout lifts, the lower jaw drops, the upper jaw is thrust forward and
+      // down, the lower jaw closes, the snout drops. The eye rolls back as the jaws go out. Then it holds on and shakes its head.
+      // Their figures for a 3.5 m shark: the snout rises 30 to 40 degrees, the lower jaw drops in about 0.14 s, the upper jaw takes
+      // 0.2 to 0.3 s to come out, and the whole bite lasts 0.75 to 1.71 s (0.99 on average).
+      const go = ease(seg(x, 0, .45)) * (1 - ease(seg(x, 1.6, 2.3))), lift = ease(seg(x, .05, .3)) * (1 - ease(seg(x, .62, .95))), shut = ease(seg(x, .52, .62)), hold = ease(seg(x, .68, .82)) * (1 - ease(seg(x, 1.3, 1.6)));
+      G.jaw = .92 * ease(seg(x, .2, .39)) * (1 - shut) + .05 * hold; G.snarl = ease(seg(x, .34, .58)) * (1 - ease(seg(x, .95, 1.4)));
+      G.roll = ease(seg(x, .25, .45)) * (1 - ease(seg(x, 1.4, 1.9))); G.hp = .42 * lift - .05 * hold; G.np = .19 * lift; G.hy = .13 * hold * Math.sin((x - .68) * 24); G.ny = .5 * G.hy;
+      G.root = [Lb * .07 * go, 0, Lb * .02 * hold * Math.sin((x - .68) * 24 - .8)]; G.gill = .5 * hold; G.busy = Math.max(go, hold);
+    } else if (P === 'shark') {
+      // The agonistic display (Johnson & Nelson 1973): snout lifted, back arched, pectoral fins pressed down, a stiff, exaggerated
+      // swim; with it the jaws gape and the gills billow.
+      const on = ease(seg(x, 0, .7)) * (1 - ease(seg(x, 3.7, 4.6)));
+      G.hp = .2 * on; G.arch = on; G.fins = on; G.gill = on * (.6 + .4 * Math.sin(x * 5)); G.hy = .1 * on * Math.sin(x * 4.2); G.ny = .5 * G.hy;
+      G.jaw = on * .4 * (Math.pow(Math.max(0, Math.sin((x - .5) * 2.6)), 2)); G.snarl = .3 * G.jaw; G.root = [0, hh * .0, 0]; G.busy = on;
+    } else if (P === 'whale' && K === 'bite') {
+      const go = ease(seg(x, .05, .42)) * (1 - ease(seg(x, 1.2, 1.95))), snap = seg(x, .42, .49), hold = ease(seg(x, .52, .64)) * (1 - ease(seg(x, 1.0, 1.3)));
+      G.jaw = .8 * ease(seg(x, .1, .36)) * (1 - snap) + .04 * hold; G.hp = .1 * ease(seg(x, .1, .3)) * (1 - ease(seg(x, .4, .55))) - .05 * hold; G.hy = .11 * hold * Math.sin((x - .52) * 20); G.ny = .5 * G.hy;
+      G.root = [Lb * .065 * go, 0, 0]; G.squint = .5 * Math.max(snap * (1 - ease(seg(x, 1, 1.3))), hold); G.busy = Math.max(go, hold);
+    } else if (P === 'whale') {
+      // Open-mouth threat and jaw claps (dolphins and killer whales): the mouth is held open at the other animal, the head jerks,
+      // and the jaws are clapped shut hard, several times; the body bows into an S.
+      const on = ease(seg(x, 0, .5)) * (1 - ease(seg(x, 2.7, 3.4))), c = (x - .9) / .52, ph = c - Math.floor(c), clap = x > .9 && x < 2.46 ? (ph < .6 ? ease(ph / .6) : 1 - seg(ph, .6, .7)) * (ph > .7 ? 0 : 1) : 0;
+      G.jaw = on * (x < .9 ? .5 * ease(seg(x, .15, .7)) : x < 2.46 ? .5 * clap : .5 * (1 - ease(seg(x, 2.46, 3.0)))) ; G.hp = .09 * on - .1 * on * (x > .9 && x < 2.46 ? seg(ph, .6, .7) * (1 - seg(ph, .72, 1)) : 0);
+      G.arch = .6 * on; G.fins = .5 * on; G.squint = .3 * on; G.busy = on;
+    } else if (P === 'fish' && K === 'bite') {
+      // A suction strike: a dart forward, the mouth shot out into a tube and open within a few hundredths of a second, the gill
+      // covers flaring a moment after it to draw the water through, and shut again.
+      const go = ease(seg(x, .1, .26)) * (1 - ease(seg(x, .5, 1.05))), op = ease(seg(x, .16, .24)) * (1 - ease(seg(x, .3, .42)));
+      G.jaw = .9 * op; G.snarl = ease(seg(x, .15, .23)) * (1 - ease(seg(x, .32, .5))); G.gill = ease(seg(x, .2, .3)) * (1 - ease(seg(x, .36, .6)));
+      G.root = [Lb * .09 * go, 0, 0]; G.fins = .6 * go; G.busy = Math.max(go, op);
+    } else if (P === 'fish') {
+      // A frontal display of the kind many fish make (it is best known from fighting fish and cichlids, not recorded for carp in
+      // particular): gill covers spread, mouth open, fins held out, the body quivering.
+      const on = ease(seg(x, 0, .35)) * (1 - ease(seg(x, 2.5, 3.2)));
+      G.gill = on; G.jaw = .55 * on; G.snarl = .5 * on; G.fins = -on; G.hy = .035 * on * Math.sin(x * 38); G.ny = G.hy; G.arch = .25 * on; G.busy = on;
+    } else if (P === 'crab' && K === 'bite') {
+      // The fast strike: from the raised threat position the claws are thrown forward and shut, the whole thing over in a
+      // few hundredths of a second (Ellam 1978 measured 30 to 60 ms for the strike itself in the shore crab).
+      const up = ease(seg(x, 0, .35)) * (1 - ease(seg(x, 1.0, 1.6))), hit = seg(x, .5, .55) * (1 - ease(seg(x, .75, 1.1)));
+      G.claw = up * (1 - .2 * hit); G.spread = up * (1 - hit); G.pinch = up * (1 - seg(x, .5, .56)) ; G.strike = hit; G.root = [0, hh * .12 * up, 0]; G.busy = up;
+    } else if (P === 'crab') {
+      // The threat display: claws lifted, spread wide and held open, the body raised high on its legs.
+      const on = ease(seg(x, 0, .5)) * (1 - ease(seg(x, 2.6, 3.4)));
+      G.claw = on; G.spread = on * (.85 + .15 * Math.sin(x * 3)); G.pinch = on * (.7 + .3 * Math.sin(x * 6.5)); G.root = [0, hh * .22 * on, 0]; G.busy = on;
+    } else if (P === 'octopus' && K === 'bite') {
+      // It gathers itself, shoots forward and throws its arms and web open over the prey, then closes them round it.
+      const draw = ease(seg(x, 0, .35)) * (1 - ease(seg(x, .35, .55))), go = ease(seg(x, .38, .6)) * (1 - ease(seg(x, 1.4, 2.2))), open = ease(seg(x, .4, .62)) * (1 - ease(seg(x, .72, .95)));
+      G.spread = open; G.claw = -ease(seg(x, .72, .95)) * (1 - ease(seg(x, 1.5, 2.1))); G.root = [Lb * (-.04 * draw + .12 * go), 0, 0]; G.dark = .5 * go; G.busy = Math.max(draw, go);
+    } else if (P === 'octopus') {
+      // Standing tall: dark, the mantle raised, arms and web spread (Scheel, Godfrey-Smith & Lawrence 2016).
+      const on = ease(seg(x, 0, .7)) * (1 - ease(seg(x, 2.9, 3.8)));
+      G.spread = .8 * on; G.dark = on; G.arch = on; G.root = [0, Lb * .06 * on, 0]; G.busy = on;
     }
     return G; };
   // The mouth, 0 closed to 1 at full gape: shut most of the time, a wide yawn every so often, a pant when the animal is working hard,
@@ -131,13 +193,17 @@ CH.makeMotion = function (rig, mo) {
   M.mouth = function (t, hI) {
     if (M.jawSet != null) return clamp(M.jawSet, 0, 1);
     const G = M.gest(t, hI); let j = G.jaw; if (!mo.alive || G.busy > .02) return j;
+    const F = faceOf(hI), idle = F ? F.idle : 'cat';
+    if (idle === 'agape') return Math.max(j, .13 + .03 * Math.sin(t * .7 + (hI || 0)));   // a shark swims with its mouth a little open, to pass water over the gills
+    if (idle === 'pump') return Math.max(j, .07 + .07 * Math.sin(t * 5.2));               // a fish works its mouth and gill covers in turn, pumping water
+    if (idle === 'shut') return j;
     const Y = 11, k = Math.floor(t / Y + (hI || 0) * .37), x = t + (hI || 0) * .37 * Y - k * Y - 2.5 - hsh(k + 4.2) * (Y - 6.5);
     j = Math.max(j, gapeEnv(x, 1.1, .9, 1) * .86);
     if (M.v && rig.hipH && M.v / Math.sqrt(9.81 / (rig.scale || 1) * rig.hipH) > .9) j = Math.max(j, .13 + .05 * Math.sin(t * 9));   // running hard: panting
     return j;
   };
   M.face = function (t, hI) {
-    const Gs = M.gest(t, hI), expr = { jaw: M.mouth(t, hI), squint: Gs.squint, pupil: Gs.pupil, snarl: Gs.snarl, ears: Gs.ears };
+    const Gs = M.gest(t, hI), expr = { jaw: M.mouth(t, hI), squint: Gs.squint, pupil: Gs.pupil, snarl: Gs.snarl, ears: Gs.ears, gill: Gs.gill, roll: Gs.roll, dark: Gs.dark };
     if (!mo.alive) return Object.assign({ yaw: 0, pitch: 0, blink: 0, head: [0, 0] }, expr);
     t += (hI || 0) * 1.7; const P = 2.3, n = Math.floor(t / P), u = t - n * P, tg = k => hsh(k) < .3 ? 0 : hsh(k + .5) * 2 - 1, a = tg(n - 1), b = tg(n), pa = hsh(n * 3.1 - 3.1) - .5, pb = hsh(n * 3.1) - .5;
     const sac = sstep(0, .07, u), fol = sstep(.12, .8, u), bl = x => x < 0 || x > .32 ? 0 : x < .07 ? sstep(0, .07, x) : x < .11 ? 1 : 1 - sstep(.11, .32, x);
@@ -197,7 +263,10 @@ CH.makeMotion = function (rig, mo) {
     ma /= mw;
     const ang = i => { const b = chain.findIndex(c => c.b === i); return th[b] - ma; };
     const e = i => swVert ? [0, ang(i), 0] : [ang(i), 0, .25 * ang(i)];
-    fk([0, 0, 0], (j) => e(TB[j]), (j) => e(UB[j]), (u, hI) => { const nk = spine.necks[hI]; return e(nk.bones[Math.min(nk.bones.length - 1, Math.floor(u * nk.bones.length))]); }, hI => e(spine.necks[hI].head), (i) => e(spine.tail[i]));
+    // a gesture lays over the swimming: the head turns and lifts, and an arched back is a bend shared out along the trunk and tail
+    const Gs = M.gest(t, 0), nTB = TB.length, plus = (a, y, p) => [a[0] + y, a[1] + p, a[2]], hump = .22 * Gs.arch;   // angles here are each bone's own turn from rest, not relative to its neighbour: the rear of the trunk tips up, the front tips down, the tail hangs
+    fk([0, 0, 0], (j) => plus(e(TB[j]), Gs.ny * .4 * (j + .5) / nTB, hump * (1 - 2 * (j + .5) / nTB) + Gs.np * Math.pow((j + .5) / nTB, 2)), (j) => e(UB[j]), (u, hI) => { const nk = spine.necks[hI]; return plus(e(nk.bones[Math.min(nk.bones.length - 1, Math.floor(u * nk.bones.length))]), Gs.ny, Gs.np - hump); },
+      hI => { const g = M.gest(t, hI); return plus(e(spine.necks[hI].head), g.ny + g.hy, g.np + g.hp - hump * .4); }, (i, u) => plus(e(spine.tail[i]), 0, hump * (.6 + .5 * (u || 0))));
     // recoil: remove the net sideways drift of the front half so the head leads cleanly
     let off = 0, wsum = 0; const ax = swVert ? 1 : 2;
     for (const c of chain) { if (c.s0 > .55) break; const w = c.len; off += (Hd[c.b][ax] - rest(c.b)[ax]) * w; wsum += w; }
@@ -285,6 +354,11 @@ CH.makeMotion = function (rig, mo) {
     const idle = mo.alive ? .04 * Math.sin(t * .8 + l.side) : 0;
     const R0 = m3mul(RZ(sw * amp + idle), RX(l.side * (l.spec.lift ?? 0)));
     D[l.bones[0]] = m3mul(A, R0); D[l.bones[1]] = m3mul(D[l.bones[0]], RZ((l.spec.bend ?? .25) + run + .45 * Math.max(0, sw) * amp)); D[l.bones[2]] = D[l.bones[1]];
+    if (l.finger) { // a crab's claws: lifted and spread in a threat, thrown forward in a strike; the moving finger opens and shuts
+      const g = M.gest(t, 0), s = l.side, up = g.claw || 0, sp = g.spread || 0, hit = g.strike || 0, open = clamp((g.pinch || 0) + (mo.alive && !g.busy ? .12 + .1 * Math.sin(t * 1.3 + s) : 0), 0, 1);
+      D[l.bones[0]] = m3mul(A, m3mul(RX(-s * (.95 * up)), RY(-s * (.4 * sp - .5 * hit))));
+      D[l.bones[1]] = m3mul(D[l.bones[0]], RY(-s * (.25 * sp - .75 * hit))); D[l.bones[2]] = m3mul(D[l.bones[1]], RY(s * .35 * hit));
+      l.bones.forEach(attach); D[l.finger.b] = m3mul(D[l.bones[2]], m3axis(l.finger.ax, -s * 0 + (open - 1) * l.finger.open * .92)); attach(l.finger.b); return; }
     l.bones.forEach(attach);
   }
   function poseWing(l, ph, t) {
@@ -306,7 +380,7 @@ CH.makeMotion = function (rig, mo) {
     for (let i = 0; i < n; i++) {
       const u = (i + .5) / n; let R;
       if (M.mode === 'contort') R = m3mul(m3axis(l.ax, .5 * Math.sin(TAU * (ph - u) + k)), m3axis(ax2, .5 * Math.cos(TAU * (ph * 2 - u) + k)));
-      else if (an === 'arm') { const pulse = Math.sin(TAU * (ph - u * .35)), open = i === 0 ? (sp.open ?? .5) * (.55 - .6 * Math.cos(TAU * ph)) : 0; R = m3mul(m3axis(axO, open + (i ? (sp.curlAmp ?? .2) * pulse * (M.mode === 'jet' ? 1 : .4) : 0)), m3axis(ax2, al * .09 * Math.sin(t * .8 + i * .6 + k))); }
+      else if (an === 'arm') { const gg = M.gest(t, 0), pulse = Math.sin(TAU * (ph - u * .35)) * (1 - .8 * gg.busy), open = i === 0 ? (sp.open ?? .5) * (.55 - .6 * Math.cos(TAU * ph)) * (1 - gg.busy) + .95 * gg.spread + .55 * gg.claw : (.22 * gg.spread + .3 * gg.claw) * (i < n * .6 ? 1 : -1.2); R = m3mul(m3axis(axO, open + (i ? (sp.curlAmp ?? .2) * pulse * (M.mode === 'jet' ? 1 : .4) : 0)), m3axis(ax2, al * .09 * Math.sin(t * .8 + i * .6 + k))); }
       else if (an === 'trunk') R = m3mul(m3axis(l.ax, .09 * Math.sin(t * .9 + i * .45) * al + .05 * gs * u), m3axis(ax2, .1 * Math.sin(t * .55 + i * .4 + 1) * al + .04 * Math.sin(TAU * ph) * (M.mode === 'gait' ? 1 : 0)));
       else if (an === 'antenna') R = m3mul(m3axis(l.ax, .07 * Math.sin(t * 3.1 + k + i) * al), m3axis(ax2, .09 * Math.sin(t * 2.3 + k * 2 + i * .7) * al + .03 * gs));
       else if (an === 'stiff') R = m3id();
@@ -316,7 +390,8 @@ CH.makeMotion = function (rig, mo) {
   }
   function poseSimple(l, ph, t) {
     const sd = l.side, b = l.bones[0];
-    if (l.kind === 'fin') D[b] = m3mul(D[l.attach], m3mul(RX(sd * (.12 + .16 * Math.sin(TAU * ph + 1))), RY(sd * .1 * Math.sin(TAU * ph))));
+    if (l.kind === 'fin') { const gf = M.gest(t, 0).fins;   // pressed down in a threat (gf > 0), or held out stiffly (gf < 0)
+      D[b] = m3mul(D[l.attach], m3mul(RX(sd * ((.12 + .16 * Math.sin(TAU * ph + 1)) * (1 - Math.abs(gf)) + .62 * gf)), RY(sd * .1 * Math.sin(TAU * ph) * (1 - Math.abs(gf))))); }
     else D[b] = m3mul(D[l.attach], RY(sd * (.18 + .22 * Math.sin(t * 1.2 + sd) * (mo.alive ? 1 : 0))));
     attach(b);
   }
@@ -335,7 +410,10 @@ CH.makeMotion = function (rig, mo) {
       else if (l.kind === 'tentacle') poseTent(l, ph, t); else poseSimple(l, ph, t);
     }
     for (const F of rig.faces || []) { const G = M.gest(t, F.hI), g = M.mouth(t, F.hI) * F.gape; D[F.jb] = m3mul(D[F.hb], m3axis(F.Z, F.open - g)); attach(F.jb);   // rest is open by F.open; shut is a turn the other way
-      if (F.lb != null) { D[F.lb] = m3mul(D[F.hb], m3axis(F.Z, G.snarl * .1)); attach(F.lb); Hd[F.lb] = add(Hd[F.lb], m3v(D[F.hb], add(mul(F.Y, G.snarl * F.L * .05), mul(F.X, -G.snarl * F.L * .02)))); }   // the upper lip slides up and back
+      if (F.lb != null) { const mv = (F.moves && F.moves.lip) || [-.02, .05, .1];   // how the upper lip or upper jaw travels: forward, up, and its turn. A cat's lip rises and draws back; a shark's upper jaw goes forward and down
+        D[F.lb] = m3mul(D[F.hb], m3axis(F.Z, G.snarl * mv[2])); attach(F.lb); Hd[F.lb] = add(Hd[F.lb], m3v(D[F.hb], add(mul(F.Y, G.snarl * F.L * mv[1]), mul(F.X, G.snarl * F.L * mv[0])))); }
+      for (const g of F.gills || []) { const pump = F.idle === 'pump' && mo.alive ? .025 + .025 * Math.sin(t * 5.2 - 1.2) : 0;   // gill covers lift on a hinge at their front edge, a little with every breath and a little more in a display.
+        D[g.b] = m3mul(D[F.hb], m3axis(F.Y, g.sd * (.09 * G.gill + pump * (1 - G.gill)))); attach(g.b); }   // Only a little: the cover is a thin plate lying on the head, and swung far out it tears. The red of the gills behind it is painted, and that carries the display.
       for (const e of F.ears || []) { const fl = mo.alive ? .25 * Math.pow(Math.max(0, Math.sin(t * .9 + e.sd * 1.9 + F.hI * 2.3)), 24) : 0;   // a flick now and then
         D[e.b] = m3mul(D[F.hb], m3mul(m3axis(F.Z, .95 * G.ears + fl), m3axis(F.X, e.sd * .4 * G.ears))); attach(e.b); } }
     // living radii: breath and working muscle, applied to the field itself
@@ -415,6 +493,7 @@ CH.posedBounds = function (rig, M) {
 // ── Do the gestures do what is expected of them, and in the expected order? Measured from the bones over time, and judged against
 // the animal's own head length, so a house cat and a tiger are held to the same standard. Returns the rows for each gesture.
 CH.gestCheck = function (rig, M) {
+  if (M.plan && M.plan !== 'cat') return CH.gestCheckWater(rig, M);
   const F = rig.faces && rig.faces[0]; if (!F || !M.gest) return null;
   const keepA = M.act, keepL = M.mo.alive, keepJ = M.jawSet; M.mo.alive = 0; M.jawSet = null; M.act = null;
   const sc = rig.scale || 1, hi = rig.headInfo[0], HL = F.L * sc * 100, cm = v => v * sc * 100, hl = f => (f * HL).toFixed(1) + ' cm', d3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], s3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -443,5 +522,56 @@ CH.gestCheck = function (rig, M) {
     chk('and shuts at full reach (reach at the snap)', rSnap.toFixed(0) + ' cm', rSnap > .85 * reach, 'within 15% of the furthest point'); chk('the head comes down with the bite by', drop.toFixed(0) + ' cm', drop > .13 * HL, 'more than ' + hl(.13));
     chk('everything is back at the end (gape, nose, ear)', end.gape.toFixed(1) + ' / ' + cm(Math.abs(end.nose[0] - rest.nose[0])).toFixed(1) + ' / ' + end.ear.toFixed(1), end.gape < 1 && cm(Math.abs(end.nose[0] - rest.nose[0])) < 1 && end.ear < 1, 'all near zero');
     out.biteSum = 'reaches ' + reach.toFixed(0) + ' cm; jaw shuts in ' + ((tShut - tWide) * 1000).toFixed(0) + ' ms at full reach'; }
+  M.act = keepA; M.mo.alive = keepL; M.jawSet = keepJ; M.pose(0, 0); return out;
+};
+
+// The same question for the water animals, each held to what its own kind does: the order of a shark's bite, a whale's jaw claps,
+// a fish's mouth shot out with the gill covers following, a crab's claws lifted and then struck, an octopus's arms thrown wide.
+CH.gestCheckWater = function (rig, M) {
+  if (!M.gest || !M.gestLen || !(M.gestLen.bite > 0)) return null;
+  const F = rig.faces && rig.faces[0], P = M.plan, keepA = M.act, keepL = M.mo.alive, keepJ = M.jawSet; M.mo.alive = 0; M.jawSet = null; M.act = null;
+  const sc = rig.scale || 1, HL = F ? F.L : rig.length * .2, cmv = v => v * sc * 100, d3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], s3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const ang = (a, b) => Math.acos(clamp(d3(a, b) / Math.sqrt(d3(a, a) * d3(b, b)), -1, 1)) * 57.2958, turn = (b, p) => { const R = m3mul(m3t(rig.D[p]), rig.D[b]); return Math.acos(clamp((R[0] + R[4] + R[8] - 1) / 2, -1, 1)) * 57.2958; };
+  const fin = rig.limbs.find(l => l.kind === 'fin'), claw = rig.limbs.find(l => l.finger), arm = rig.limbs.find(l => l.kind === 'tentacle'), root = rig.spine.torso[0], tipOf = b => { const B = rig.bones[b], r = m3v(rig.D[b], s3(B.tail, B.head)), H = rig.Hd[b]; return [H[0] + r[0], H[1] + r[1], H[2] + r[2]]; };
+  const sample = t => { M.pose(0, t); const G = M.gest(t, 0), o = { t, G };
+    if (F) { o.g = ang(m3v(rig.D[F.hb], F.nA), m3v(rig.D[F.jb], F.nB)); o.p = Math.asin(clamp(m3v(rig.D[F.hb], F.X)[1], -1, 1)) * 57.2958; o.nose = tipOf(F.hb)[0];
+      if (F.lb != null) { const B = rig.bones[F.lb], r = m3v(rig.D[F.hb], s3(B.head, rig.bones[F.hb].head)), H = rig.Hd[F.hb], q = s3(rig.Hd[F.lb], [H[0] + r[0], H[1] + r[1], H[2] + r[2]]); o.lip = Math.hypot(q[0], q[1], q[2]) / HL * 100; } else o.lip = 0;
+      o.gill = F.gills && F.gills[0] ? turn(F.gills[0].b, F.hb) : 0; }
+    o.fin = fin ? turn(fin.bones[0], fin.attach) : 0; o.x = rig.Hd[root][0]; o.y = rig.Hd[root][1];
+    if (claw) { o.cy = tipOf(claw.bones[2])[1]; o.cx = tipOf(claw.bones[2])[0]; o.pin = turn(claw.finger.b, claw.bones[2]); } if (arm) o.arm = turn(arm.bones[0], arm.attach);
+    return o; };
+  const rest = sample(-1), run = kind => { M.act = { kind, t0: 0 }; const S = []; for (let t = 0; t <= M.gestLen[kind] + .15; t += 1 / 240) S.push(sample(t)); M.act = null; return S; };
+  const out = { roar: [], bite: [], bad: 0 }, mk = k => (what, val, ok, exp) => { out[k].push({ what, val, ok: !!ok, exp }); if (!ok) out.bad++; }, mx = (S, f) => S.reduce((a, s) => f(s) > f(a) ? s : a), half = (S, f) => { const m = f(mx(S, f)); const s = S.find(q => f(q) > .5 * m); return s ? s.t : 9; };
+  const peaks = (S, f, lo, hi) => { let n = 0, up = false; for (const s of S) { const v = f(s); if (!up && v > hi) { up = true; n++; } else if (up && v < lo) up = false; } return n; }, back = (S, f, tol) => Math.abs(f(S[S.length - 1]) - f(rest)) < tol;
+  const B = run('bite'), T = run('roar'), cb = mk('bite'), ct = mk('roar');
+  if (F) { const gp = mx(B, s => s.g), reach = mx(B, s => s.nose), shut = B.find(s => s.t > gp.t && s.g < 4), wide = [...B].reverse().find(s => shut && s.t < shut.t && s.g > .9 * gp.g);
+    cb('the mouth opens to', gp.g.toFixed(0) + ' deg', gp.g > 20, 'more than 20 deg'); cb('the animal drives forward by', cmv(reach.nose - rest.nose).toFixed(0) + ' cm', reach.nose - rest.nose > .15 * HL, 'more than ' + cmv(.15 * HL).toFixed(0) + ' cm');
+    if (shut && wide) cb('the jaws shut in', ((shut.t - wide.t) * 1000).toFixed(0) + ' ms', shut.t - wide.t < .2, 'under 200 ms');
+    if (P === 'shark') { const tL = half(B, s => s.p - rest.p), tJ = half(B, s => s.g), tO = half(B, s => s.lip), tR = half(B, s => s.G.roll), down = B.find(s => s.t > mx(B, q => q.p).t && s.p - rest.p < .5 * (mx(B, q => q.p).p - rest.p));
+      cb('order: snout lifts, jaw drops, upper jaw comes out', tL.toFixed(2) + ' / ' + tJ.toFixed(2) + ' / ' + tO.toFixed(2) + ' s', tL < tJ && tJ < tO, 'in that order'); cb('the upper jaw travels', mx(B, s => s.lip).lip.toFixed(1) + '% of the head', mx(B, s => s.lip).lip > 3, 'more than 3%');
+      cb('the jaws shut before the snout drops', (shut ? shut.t.toFixed(2) : '-') + ' / ' + (down ? down.t.toFixed(2) : '-') + ' s', shut && down && shut.t <= down.t + .02, 'jaws first'); cb('the eyes roll back before the jaws shut', tR.toFixed(2) + ' s', shut && tR < shut.t, 'before ' + (shut ? shut.t.toFixed(2) : '-') + ' s'); }
+    if (P === 'fish') { const tJ = mx(B, s => s.g).t, tG = mx(B, s => s.gill).t, on = B.find(s => s.g > .1 * gp.g);
+      cb('the upper jaw shoots forward by', mx(B, s => s.lip).lip.toFixed(1) + '% of the head', mx(B, s => s.lip).lip > 5, 'more than 5%'); cb('the gill covers flare after the mouth opens', tJ.toFixed(2) + ' / ' + tG.toFixed(2) + ' s', tG > tJ, 'mouth first');
+      if (on && shut) cb('mouth open to mouth shut', ((shut.t - on.t) * 1000).toFixed(0) + ' ms', shut.t - on.t < .4, 'under 400 ms'); }
+    cb('everything is back at the end (gape, nose)', B[B.length - 1].g.toFixed(1) + ' deg / ' + cmv(Math.abs(B[B.length - 1].nose - rest.nose)).toFixed(1) + ' cm', back(B, s => s.g, 1) && back(B, s => s.nose, .01 * HL), 'both near zero');
+    const tg = mx(T, s => s.g);
+    if (P === 'shark') { ct('the snout is held up by', (mx(T, s => s.p).p - rest.p).toFixed(0) + ' deg', mx(T, s => s.p).p - rest.p > 6, 'more than 6 deg'); if (fin) ct('the pectoral fins are pressed down by', (mx(T, s => s.fin).fin - rest.fin).toFixed(0) + ' deg', mx(T, s => s.fin).fin - rest.fin > 20, 'more than 20 deg');
+      ct('the back is arched (the trunk bends by)', (2 * .22 * mx(T, s => s.G.arch).G.arch * 57.3).toFixed(0) + ' deg', mx(T, s => s.G.arch).G.arch > .8, 'more than 20 deg'); ct('the jaws gape', peaks(T, s => s.g, 4, 12) + ' times', peaks(T, s => s.g, 4, 12) >= 2, 'at least twice'); ct('the gills billow', (mx(T, s => s.G.gill).G.gill * 100).toFixed(0) + '%', mx(T, s => s.G.gill).G.gill > .6, 'more than 60%'); }
+    if (P === 'whale') { ct('the mouth is held open at', tg.g.toFixed(0) + ' deg', tg.g > 12, 'more than 12 deg'); ct('the jaws are clapped shut', peaks(T, s => -s.g, -10, -3) + ' times', peaks(T, s => -s.g, -10, -3) >= 3, 'at least 3 times'); }
+    if (P === 'fish') { const held = T.filter(s => s.G.gill > .8).length / 240; ct('the gill covers lift by', mx(T, s => s.gill).gill.toFixed(0) + ' deg', mx(T, s => s.gill).gill > 3, 'more than 3 deg'); ct('the red of the gills shows for', held.toFixed(1) + ' s', held > 1.5, 'more than 1.5 s'); ct('the mouth is open at', tg.g.toFixed(0) + ' deg', tg.g > 15, 'more than 15 deg'); }
+    ct('everything is back at the end (gape, snout)', T[T.length - 1].g.toFixed(1) + ' / ' + (T[T.length - 1].p - rest.p).toFixed(1) + ' deg', back(T, s => s.g, 1) && back(T, s => s.p, 1), 'both near zero');
+    out.biteSum = 'opens ' + gp.g.toFixed(0) + '\u00b0, drives ' + cmv(reach.nose - rest.nose).toFixed(0) + ' cm' + (shut && wide ? ', shuts in ' + ((shut.t - wide.t) * 1000).toFixed(0) + ' ms' : ''); out.roarSum = P === 'shark' ? 'snout up, fins down, back arched, ' + peaks(T, s => s.g, 4, 12) + ' gapes' : P === 'whale' ? 'mouth open ' + tg.g.toFixed(0) + '\u00b0, ' + peaks(T, s => -s.g, -10, -3) + ' jaw claps' : 'gills shown, mouth open ' + tg.g.toFixed(0) + '\u00b0';
+  } else if (P === 'crab' && claw) { const up = mx(B, s => s.cy), hit0 = B.find(s => s.G.strike > .02), hit1 = B.find(s => s.G.strike > .98), shutP = B.find(s => hit0 && s.t >= hit0.t && Math.abs(s.pin - rest.pin) < 3 && s.G.pinch < .05);
+    cb('the claws are lifted first, by', cmv(up.cy - rest.cy).toFixed(1) + ' cm', up.cy - rest.cy > .02 * rig.length && hit0 && up.t <= hit0.t + .02, 'before the strike'); if (hit0 && hit1) cb('the strike takes', ((hit1.t - hit0.t) * 1000).toFixed(0) + ' ms', hit1.t - hit0.t <= .08, '30 to 60 ms in the shore crab (Ellam 1978)');
+    { const op = hit0 ? Math.max(...B.filter(s => s.t < hit0.t).map(s => Math.abs(s.pin - rest.pin))) : 0, sh = hit1 ? Math.abs((B.find(s => s.t >= hit1.t + .03) || B[B.length - 1]).pin - rest.pin) : 99; cb('the pincers are open going in, by', op.toFixed(0) + ' deg', op > 20, 'more than 20 deg'); cb('and shut at the strike, to within', sh.toFixed(0) + ' deg', sh < 8, '8 deg of shut'); } cb('everything is back at the end', cmv(Math.abs(B[B.length - 1].cy - rest.cy)).toFixed(1) + ' cm', back(B, s => s.cy, .01 * rig.length), 'near zero');
+    ct('the claws are raised by', cmv(mx(T, s => s.cy).cy - rest.cy).toFixed(1) + ' cm', mx(T, s => s.cy).cy - rest.cy > .03 * rig.length, 'more than ' + cmv(.03 * rig.length).toFixed(1) + ' cm'); { const op = Math.max(...T.map(s => Math.abs(s.pin - rest.pin))); ct('the pincers are held open by', op.toFixed(0) + ' deg', op > 20, 'more than 20 deg'); }
+    ct('the body is raised on its legs by', cmv(mx(T, s => s.y).y - rest.y).toFixed(1) + ' cm', mx(T, s => s.y).y - rest.y > .01 * rig.length, 'more than ' + cmv(.01 * rig.length).toFixed(1) + ' cm'); ct('everything is back at the end', cmv(Math.abs(T[T.length - 1].cy - rest.cy)).toFixed(1) + ' cm', back(T, s => s.cy, .01 * rig.length), 'near zero');
+    out.biteSum = 'claws up, strike in ' + (hit0 && hit1 ? ((hit1.t - hit0.t) * 1000).toFixed(0) : '-') + ' ms'; out.roarSum = 'claws raised ' + cmv(mx(T, s => s.cy).cy - rest.cy).toFixed(0) + ' cm, open, body up';
+  } else if (P === 'octopus' && arm) { const far = mx(B, s => s.x), open = mx(B, s => s.arm);
+    cb('it gathers, then shoots forward by', cmv(far.x - rest.x).toFixed(1) + ' cm', far.x - rest.x > .05 * rig.length, 'more than ' + cmv(.05 * rig.length).toFixed(1) + ' cm'); cb('the arms open on the way in, by', (open.arm - rest.arm).toFixed(0) + ' deg', open.arm - rest.arm > 25 && open.t <= far.t + .1, 'more than 25 deg, before it arrives');
+    cb('then close round the prey', (mx(B.filter(s => s.t > open.t), s => -s.arm).arm - rest.arm).toFixed(0) + ' deg from rest', mx(B.filter(s => s.t > open.t), s => -s.arm).arm < rest.arm + 5, 'at or inside the resting spread'); cb('everything is back at the end', cmv(Math.abs(B[B.length - 1].x - rest.x)).toFixed(1) + ' cm', back(B, s => s.x, .01 * rig.length) && back(B, s => s.arm, 2), 'near zero');
+    ct('the arms are spread by', (mx(T, s => s.arm).arm - rest.arm).toFixed(0) + ' deg', mx(T, s => s.arm).arm - rest.arm > 30, 'more than 30 deg'); ct('the skin darkens', (mx(T, s => s.G.dark).G.dark * 100).toFixed(0) + '%', mx(T, s => s.G.dark).G.dark > .7, 'more than 70%'); ct('it stands taller by', cmv(mx(T, s => s.y).y - rest.y).toFixed(1) + ' cm', mx(T, s => s.y).y - rest.y > .02 * rig.length, 'more than ' + cmv(.02 * rig.length).toFixed(1) + ' cm');
+    ct('everything is back at the end', (T[T.length - 1].arm - rest.arm).toFixed(1) + ' deg', back(T, s => s.arm, 2), 'near zero');
+    out.biteSum = 'shoots ' + cmv(far.x - rest.x).toFixed(0) + ' cm, arms open ' + (open.arm - rest.arm).toFixed(0) + '\u00b0 then close'; out.roarSum = 'arms spread ' + (mx(T, s => s.arm).arm - rest.arm).toFixed(0) + '\u00b0, dark, taller'; }
   M.act = keepA; M.mo.alive = keepL; M.jawSet = keepJ; M.pose(0, 0); return out;
 };

@@ -217,8 +217,8 @@ const LEX = CH.LEX = {
   bat: P2('bat'), dragon: P2('dragon'), wyvern: P2('dragon', { body: { limbs: { 1: null, 0: { at: .16, homeX: .16 } }, torso: { pitch: 16 } }, latin: ['Draco', 'bipes'] }), drake: P2('dragon', { body: { limbs: { 2: null } } }),
   snake: P2('snake'), python: P2('snake'), serpent: P2('snake'), cobra: P2('snake', { skinP: { pattern: 'bands', base: '#3a3327', pat: '#c9b98a' } }), viper: P2('snake', { skinP: { base: '#6f7d3b', pat: '#2c3518' } }),
   eel: P2('snake', { body: { habitat: 'water', float: .9, swim: { c0: .35, p: 1, n: 1.5, amp: .3 }, tail: { asp: [1, 2.2] } }, skinP: { surface: 'slick', pattern: 'none', base: '#3d4a35', belly: '#b9b98a' }, motion: { gait: 'swim' }, latin: ['Anguilla', 'anguilla'] }), worm: P2('snake', { skinP: { surface: 'slick', pattern: 'bands', base: '#b5766c', pat: '#9c5f57', scale: 3 }, body: { head: { eye: { r: .001 } } } }),
-  shark: P2('shark'), fish: P2('shark', { mods: { size: .12, girth: 1.25 }, skin: 'koi', body: { swim: { c0: .12, p: 1.8, n: 1, amp: .34 }, head: { snout: { len: .2, r1: .06, mouth: .45 } }, torso: { asp: [1.5, 1.6, 1.4] }, tail: { fin: { low: 1, span: .36 } } }, latin: ['Cyprinus', 'rubrofuscus'] }), koi: 'fish',
-  orca: P2('orca'), whale: P2('orca', { mods: { size: 5 }, skinP: { base: '#3c4a57', belly: '#aab4b8', sharp: .3, eyePatch: 0 }, body: { dorsal: [{ type: 'fin', at: .25, len: .12, h: .08, sweep: .6 }] }, latin: ['Balaenoptera', 'musculus'] }), dolphin: P2('orca', { mods: { size: .45, girth: .85 }, body: { head: { snout: { len: .3, r0: .1, r1: .04 } }, dorsal: [{ type: 'fin', at: .55, len: .22, h: .22, sweep: .7 }] }, skinP: { base: '#5d6b78', belly: '#e6e9ea', sharp: .4, eyePatch: 0 }, latin: ['Tursiops', 'truncatus'] }),
+  shark: P2('shark'),
+  orca: P2('orca'), 
   spider: P2('spider'), tarantula: P2('spider'), ant: P2('ant'), beetle: P2('ant', { mods: { size: 6, girth: 1.5 }, body: { dorsal: [{ type: 'shell', len: 2.3, r: .5, asp: .6 }], head: { horn: { n: 1, len: .6, r: .07, back: -.6, curl: -50, at: .7 } }, tail: { len: 1.2 } }, skin: 'ladybird', skinP: { pattern: 'none', base: '#1c2a1e', irid: .8 }, latin: ['Dynastes', 'hercules'] }), insect: P2('ant'),
   scorpion: P2('crab', { body: { gait: 'tripod', torso: { len: 1, r: [.3, .34, .3], asp: [.45, .5, .45] }, tail: { len: 1.9, segs: 6, pitch: 35, curl: 150, r: [.13, .1], sting: .34, k: .7 } }, skinP: { base: '#3a2a16', belly: '#6b5327', pat: '#1c140a', pattern: 'none' }, motion: { gait: 'tripod' }, latin: ['Pandinus', 'imperator'] }),
   centipede: P2('centipede'), millipede: P2('centipede', { skinP: { base: '#2a2624', pat: '#5b3a24' } }), crab: P2('crab'), octopus: P2('octopus'), squid: P2('octopus', { mods: { girth: .7 }, skinP: { base: '#d9d2d0', pat: '#b3564a' } }), kraken: P2('octopus', { mods: { size: 30 }, skinP: { base: '#3a1f2a', belly: '#6b3a4a', pat: '#12080c' }, latin: ['Architeuthis', 'rex'] }),
@@ -446,7 +446,7 @@ const BODY_S = vO({
   torso: vO({ len: vN(.4, 8), segs: vN(2, 20, 1), r: vA(.03, 1.2, 2, 6), asp: vNA(.25, 2, 2, 6), pitch: vN(-20, 90), arch: vN(-15, 15), breath: vN(0, 1), fur: vN(0, 3.5), mane: vN(0, 5) }),
   upper: vO({ len: vN(.1, 3), segs: vN(1, 6, 1), pitch: vN(0, 90), r: vA(.03, 1, 2, 6), asp: vNA(.25, 2, 2, 6), fur: vN(0, 3) }),
   neck: vO({ len: vN(.02, 3), segs: vN(1, 8, 1), pitch: vN(-30, 90), pitch0: vN(-30, 90), curve: vN(-30, 30), r: vA(.02, .6, 2, 4), asp: vNA(.4, 2, 2, 4), fur: vN(0, 3), mane: vN(0, 5) }),
-  head: vO({ len: vN(.02, 1.2), r: vN(.02, .8), asp: vN(.4, 1.6), pitch: vN(-80, 30), taper: vN(.5, 1.2), jaw: vB, fur: vN(0, 3), none: vB,
+  head: vO({ len: vN(.02, 1.2), r: vN(.02, .8), asp: vN(.4, 1.6), pitch: vN(-80, 30), taper: vN(.5, 1.2), jaw: vB, fur: vN(0, 3), none: vB, plan: vE('cat', 'shark', 'whale', 'dolphin', 'rorqual', 'fish'),
     eye: vO({ r: vN(.005, .25), fwd: vN(0, 2.2), up: vN(-.5, 1), side: vN(0, 1.1), look: vN(-1, 3), tilt: vN(-20, 60), tall: vN(.25, 1), slant: vN(-10, 30), rim: vN(0, 1), slit: vN(0, 1, 1), compound: vB, kind: vE('lidded', 'lidless', 'simple', 'compound', 'turret'), pupil: vE('round', 'slit', 'bar'), set: vN(-1, 1), rows: vL(vA(-1, 1.4, 4, 4), 6) }),
     snout: vO({ len: vN(.02, 1.2), r0: vN(.02, .5), r1: vN(.01, .4), drop: vN(-.3, .8), asp: vN(.3, 1.6), beak: vB, hook: vN(0, .3), gape: vN(0, .8), mouth: vN(.2, 1.5), nostril: vB }),
     ear: vO({ type: vE('point', 'round', 'flap'), len: vN(.02, .8), w: vN(.02, .6), out: vN(0, 1.2), at: vN(0, 1), th: vN(.005, .06) }),
@@ -460,7 +460,7 @@ const BODY_S = vO({
 });
 const SKIN_S = vO({ surface: vE('fur', 'hide', 'scales', 'feathers', 'chitin', 'slick', 'stone'), pattern: vE('none', 'stripes', 'spots', 'rosettes', 'patches', 'bands', 'speckle', 'marble', 'dapple', 'blotch', 'diamonds'),
   base: vHex, belly: vHex, pat: vHex, pat2: vHex, eye: vHex, keratin: vHex, glowC: vHex, head: vHex, tailC: vHex, bare: vHex,
-  glow: vN(0, 1), pulse: vN(0, 1), irid: vN(0, 1), gloss: vN(0, 1), counter: vN(0, 1), sharp: vN(0, 1), points: vN(0, 1), furLen: vN(0, 1), wrinkle: vN(0, 1), bump: vN(0, 1.5), scale: vN(.3, 4), contrast: vN(0, 1.5), broken: vN(0, 1), warp: vN(0, 2), limbOnly: vN(0, 1), tailRings: vN(0, 1) });
+  glow: vN(0, 1), pulse: vN(0, 1), irid: vN(0, 1), gloss: vN(0, 1), counter: vN(0, 1), bellyAt: vN(.2, .95), sharp: vN(0, 1), points: vN(0, 1), furLen: vN(0, 1), wrinkle: vN(0, 1), bump: vN(0, 1.5), scale: vN(.3, 4), contrast: vN(0, 1.5), broken: vN(0, 1), warp: vN(0, 2), limbOnly: vN(0, 1), tailRings: vN(0, 1) });
 const MOTION_S = vO({ gait: vE('auto', 'walk', 'amble', 'pace', 'trot', 'gallop', 'bound', 'pronk', 'crawl', 'run', 'hop', 'tripod', 'wave', 'sidle', 'ring', 'fly', 'swim', 'slither', 'jet'), pace: vN(0, 1), arms: vN(0, 2), bounce: vN(0, 3), sway: vN(0, 3), twist: vN(0, 3), flex: vN(0, 3), lift: vN(0, 3), cadence: vN(.3, 3), tail: vN(0, 3), nod: vN(0, 3), headBob: vN(0, 1) });
 const word = (v, n, re) => typeof v === 'string' ? v.replace(re, '').trim().slice(0, n) : '';
 CH.vetDesign = function (d) {
@@ -543,7 +543,7 @@ CH.mutate = function (spec, seed, amt) {
   if (r() < .5) s.skinP.scale = clamp(j(g.skin.scale, .4), .4, 3);
   return s;
 };
-CH.presets = ['horse', 'tiger', 'giraffe', 'elephant', 'wolf', 'lizard', 'raptor', 'ostrich', 'kangaroo', 'eagle', 'bat', 'snake', 'shark', 'orca', 'spider', 'ant', 'centipede', 'crab', 'octopus', 'dragon', 'griffin', 'centaur', 'hydra', 'cerberus', 'naga', 'pegasus', 'golem', 'strider'];
+CH.presets = ['horse', 'tiger', 'giraffe', 'elephant', 'wolf', 'lizard', 'raptor', 'ostrich', 'kangaroo', 'eagle', 'bat', 'snake', 'shark', 'orca', 'dolphin', 'whale', 'koi', 'spider', 'ant', 'centipede', 'crab', 'octopus', 'dragon', 'griffin', 'centaur', 'hydra', 'cerberus', 'naga', 'pegasus', 'golem', 'strider'];
 CH.SURFACES = ['fur', 'hide', 'scales', 'feathers', 'chitin', 'slick', 'stone']; CH.PATTERNS = ['none', 'stripes', 'spots', 'rosettes', 'patches', 'bands', 'speckle', 'marble', 'dapple', 'blotch', 'diamonds'];
 
 CH.density = skin => ({ fur: .85, feathers: .42, hide: 1, scales: 1, chitin: .9, slick: 1, stone: 2.4 })[skin.surface] || 1;

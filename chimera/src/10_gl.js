@@ -225,8 +225,10 @@ vec3 tone(vec3 x) { x *= 1.05; return pow(clamp((x * (2.51 * x + .03)) / (x * (2
 void main() {
   vec3 d = vRs - uJ; if (uPl.y < .03 || (vM.x < .5 ? dot(d, uCa) < uPl.z : dot(d, uCb) > -uPl.z)) discard;   // whatever has passed the other lip is hidden behind it
   vec3 N = normalize(vN), V = normalize(uCam - vW); if (dot(N, V) < 0.) N = -N;
-  bool tongue = vM.y > .5;
+  bool tongue = vM.y > .5 && vM.y < 1.5;
   vec3 c = tongue ? vec3(.7, .29, .32) * (.82 + .18 * smoothstep(.0, .5, vM.z)) : mix(vec3(.55, .25, .26), mix(vec3(.8, .72, .5), vec3(.9, .87, .76), smoothstep(.15, .8, vM.z)), smoothstep(.05, .16, vM.z));   // gum at the root, ivory above, whiter toward the tip
+  if (vM.y > 2.5) c = mix(vec3(.1, .09, .08), vec3(.42, .38, .3), smoothstep(.55, 1., vM.z) * .7);   // baleen: dark horn, fraying paler at the hanging edge
+  else if (vM.y > 1.5) c = mix(vec3(.78, .6, .58), vec3(.93, .93, .9), smoothstep(.02, .14, vM.z));   // a shark's teeth: white from a pale gum
   float sh = uPl.x;
   vec3 lit = c * (uSunC * max(dot(N, uSun), 0.) * .85 * sh + mix(uGndC, uSkyC, .5 + .5 * N.y) * (.3 + .45 * sh));
   lit += uSunC * pow(max(dot(N, normalize(uSun + V)), 0.), tongue ? 30. : 70.) * (tongue ? .2 : .45) * sh;
@@ -263,8 +265,9 @@ const toothMesh = rig => {
   const put = (p, jaw, kind, u) => { V.push(p[0], p[1], p[2], 0, 0, 0, jaw, kind, u); return V.length / 9 - 1; };
   (rig.faces || []).forEach(F => { const i0 = I.length;
     for (const t of rig.teeth) { if (t.hI !== F.hI) continue; const d = t.d; let a = [t.fw[0] - d[0] * (t.fw[0] * d[0] + t.fw[1] * d[1] + t.fw[2] * d[2]), t.fw[1] - d[1] * (t.fw[0] * d[0] + t.fw[1] * d[1] + t.fw[2] * d[2]), t.fw[2] - d[2] * (t.fw[0] * d[0] + t.fw[1] * d[1] + t.fw[2] * d[2])]; a = n3(a); const b = cr(d, a), nr = 7, ns = 8, v0 = V.length / 9;
-      for (let i = 0; i <= nr; i++) { const u = i / nr, pf = t.blade ? Math.pow(1 - Math.pow(u, 2.2), .9) * (1 - .25 * u) : Math.pow(1 - Math.pow(u, 1.5), .8), bend = t.curve * t.len * u * u;
-        for (let j = 0; j < ns; j++) { const an = j / ns * TAU, ca = Math.cos(an) * t.rx * pf + bend, cb = Math.sin(an) * t.rz * pf, h = t.len * u; put([t.p[0] + d[0] * h + a[0] * ca + b[0] * cb, t.p[1] + d[1] * h + a[1] * ca + b[1] * cb, t.p[2] + d[2] * h + a[2] * ca + b[2] * cb], t.lower, 0, u); } }
+      const sh = t.shape || 0, kd = t.tint === 1 ? 2 : t.tint === 2 ? 3 : 0;   // shape: 2 a flat triangle (shark), 3 a blunt peg (whale), 4 a hanging plate (baleen); tint: 1 white, 2 dark horn
+      for (let i = 0; i <= nr; i++) { const u = i / nr, pf = sh === 2 ? Math.pow(1 - u, .85) * (1 + .12 * Math.sin(u * 3.1)) : sh === 3 ? Math.pow(1 - Math.pow(u, 2.2), .75) : sh === 4 ? 1 - .2 * u * u : t.blade ? Math.pow(1 - Math.pow(u, 2.2), .9) * (1 - .25 * u) : Math.pow(1 - Math.pow(u, 1.5), .8), pz = sh === 2 ? (1 - .75 * u) : sh === 4 ? 1 - .5 * u : pf, bend = t.curve * t.len * u * u;
+        for (let j = 0; j < ns; j++) { const an = j / ns * TAU, ca = Math.cos(an) * t.rx * pf, cb = Math.sin(an) * t.rz * pz + (sh ? bend : 0), h = t.len * u; put([t.p[0] + d[0] * h + a[0] * (ca + (sh ? 0 : bend)) + b[0] * cb, t.p[1] + d[1] * h + a[1] * (ca + (sh ? 0 : bend)) + b[1] * cb, t.p[2] + d[2] * h + a[2] * (ca + (sh ? 0 : bend)) + b[2] * cb], t.lower, kd, u); } }
       for (let i = 0; i < nr; i++) for (let j = 0; j < ns; j++) { const A = v0 + i * ns + j, B = v0 + i * ns + (j + 1) % ns, C = A + ns, D = B + ns; I.push(A, B, C, B, D, C); } }
     if (F.tongue) { const T = F.tongue, nu = 14, nv = 9, v0 = V.length / 9;
       for (let i = 0; i <= nu; i++) { const u = i / nu, f = T.from + (T.to - T.from) * u, tipK = u > .7 ? Math.sqrt(Math.max(0, 1 - Math.pow((u - .7) / .3, 2))) : 1, w = T.w * (.8 + .2 * Math.min(1, u * 3)) * Math.max(.04, tipK), th = T.lift * (.75 + .25 * Math.sin(u * 2.4)) * (.35 + .65 * Math.max(.05, tipK));
@@ -296,11 +299,11 @@ uniform vec3 uCam, uSun, uSunC, uSkyC, uGndC, uFogC;
 uniform mat4 uLVP; uniform sampler2DShadow uShadow;
 uniform vec4 uC0, uC1, uC2, uC3, uCk, uCe, uCg, uC0b, uCh, uCt, uCb;
 uniform int uSurf, uSurf2, uPat, uDebug, uNEye, uNSpot, uNMou, uGrain, uWater;
-uniform float uPBreak, uSnarl; uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
+uniform float uPBreak, uSnarl, uBellyAt; uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
 uniform float uPhase, uTime, uShell, uGirth, uBodyN, uLimbN, uSH, uST, uSeg, uFurDen, uEyeGlow, uAlpha, uShadowOn, uWaveN;
 uniform vec4 uEyeC[8], uEyeD[8], uEyeU[8], uEyeS[8], uSpot[8], uMouP[4], uMouN[4], uMouA[4];
-uniform vec4 uMthJ, uMthA, uMthB, uMthF, uMthG, uMthP; uniform vec3 uMthZ;
-uniform vec3 uFaceO, uFaceX, uFaceY; uniform vec4 uFaceK, uFaceE, uNoseP, uPadP;   // a painted face: its frame, head length, where the eye, ear, nose and whisker pad are   // a mouth: hinge + head length, the two lip planes, its corner, reach and width
+uniform vec4 uMthJ, uMthA, uMthB, uMthF, uMthG, uMthP, uMthR; uniform vec3 uMthZ;
+uniform vec3 uFaceO, uFaceX, uFaceY, uHeadO, uHeadX, uHeadY; uniform vec4 uFaceK, uFaceE, uNoseP, uPadP, uHeadP, uHeadE, uHeadQ, uMthC, uOrca; uniform float uGillF, uDark;   /* uOrca: where along the body the flank patch starts and ends, and the same for the grey saddle */   /* uHeadP: head length, plan (1 cat, 2 shark, 3 whale, 4 fish), and the height of the line between back and belly at the back and at the tip of the head; uHeadE: where the eye is; uMthC: colour of the mouth's lining, and how dark the lips are */   // a painted face: its frame, head length, where the eye, ear, nose and whisker pad are   // a mouth: hinge + head length, the two lip planes, its corner, reach and width
 uniform vec4 uEyeG[8], uEyeT[8]; uniform vec3 uEyeI; uniform mat3 uEyeM[8];   // the living eye: gaze + ball radius, lid shape, iris colour, head rotation
 ${NOISE}
 float gBreak = 0.;   // how far stripes are broken into shorter marks here: set before pattern() is called
@@ -383,7 +386,15 @@ void main() {
   float limb = smoothstep(.03, .14, t);
   m *= mix(1., limb, uLimbOnly);
   if (uTailRings > 0. && reg > 2.5 && reg < 3.5) { float fr = fract(s * uBodyN * 1.1); m = max(m, smoothstep(.42, .5, fr) - smoothstep(.92, 1., fr)); }
-  float cs = smoothstep(-.1 - mix(.9, .05, uSharp), -.1 + mix(.9, .05, uSharp), -dv - .5 + (vnoise(q * 1.3) - .5) * .25 * (1. - uSharp * .5)) * uCounter;
+  // Where the dark back gives way to the pale belly. On the trunk that is read off the slope of the skin. A built head is full of
+  // small shapes whose undersides would each turn pale, so there the line is drawn at a height along the head instead.
+  float csA = -dv - uBellyAt; vec3 hp = vec3(0.); float hOn = 0.;   /* uBellyAt: how far round the body the pale belly reaches. .5 is a third of the way up the side; a killer whale's white stays underneath */
+  if (uHeadP.x > 0.) { vec3 hd3 = (vR - uHeadO) / uHeadP.x; hp = vec3(dot(hd3, uHeadX), dot(hd3, uHeadY), abs(dot(hd3, uMthZ)));
+    if (uHeadP.y > 1.5 && uHeadP.z < 5.) { hOn = smoothstep(-.12, .1, hp.x) * step(reg, 2.5); csA = mix(csA, -.1 + (mix(uHeadP.z, uHeadP.w, clamp(hp.x, 0., 1.)) - hp.y) * 6., hOn); } }
+  // A killer whale's white comes up off the belly in one place: a lobe on the flank behind the dorsal fin, sweeping up and back.
+  if (uHeadP.y > 2.5 && uHeadP.y < 3.5 && uHeadQ.w > 0. && reg < .5 + 3.) { float u = clamp((s - uOrca.x) / (uOrca.y - uOrca.x), 0., 1.), rise = smoothstep(0., .7, u), cap = sqrt(max(0., 1. - pow(max(0., (u - .72) / .28), 2.)));   /* it leaves the belly low, climbs toward the tail, and ends in a round nose */
+      csA += step(uOrca.x, s) * step(s, uOrca.y) * (1.02 * rise * cap - .35 * (1. - cap)) * step(reg, 3.5) * (1. - hOn); }
+  float cs = smoothstep(-.1 - mix(.9, .05, uSharp), -.1 + mix(.9, .05, uSharp), csA + (vnoise(q * 1.3) - .5) * .25 * (1. - uSharp * .5)) * uCounter;
   if (uPat != 5 && uPat != 10) m *= 1. - .85 * cs;
   vec3 base = mix(uC0.rgb, uC0b.rgb, front);
   vec3 col = mix(base, uC2.rgb, m * uPCon);
@@ -434,12 +445,35 @@ void main() {
     fc = mix(fc, vec3(.04, .03, .03), ph * .85);
     col = mix(col, fc, smoothstep(.0, .14, fx)); }
   // ── the mouth: between the two lip planes the skin is bare. Dark lips along the edges, wet pink inside, darker toward the throat.
+  if (uDark > 0.) col = mix(col, col * vec3(.36, .24, .24) + vec3(.02, .0, .0), uDark * .85);   // an octopus darkens all over when it threatens
+  // ── what the water animals' heads carry besides their coat
+  if (uHeadP.y > 1.5 && uHeadP.y < 2.5) {   // shark: five long gill slits ahead of the pectoral fin, and the pores of the snout
+    float gy = (hp.y + .02) / uHeadQ.z, gm = (1. - smoothstep(.8, 1.05, abs(gy))) * smoothstep(.12, .2, hp.z);
+    for (int i = 0; i < 5; i++) { float gx = uHeadQ.x - uHeadQ.y * float(i) - .035 * gy * gy - .012 * gy, d = abs(hp.x - gx), wd = .0045 * (1. + 2.2 * uGillF) * (1. - .6 * abs(gy));
+      float ln = (1. - smoothstep(wd, wd * 2.2, d)) * gm; col = mix(col, mix(vec3(.05, .06, .07), vec3(.5, .16, .15), uGillF * (1. - smoothstep(0., wd, d))), ln * .85);
+      col *= 1. + .1 * gm * (smoothstep(wd * 2., wd * 7., hp.x - gx) - 1.) * step(0., hp.x - gx) + .06 * gm * (1. - smoothstep(wd * 2., wd * 6., gx - hp.x)) * step(0., gx - hp.x); }   // a soft shadow ahead of each slit, a lit edge behind
+    if (hp.x > .6) { vec3 g = vR / uHeadP.x * 34.; vec3 c = floor(g), f = fract(g) - .5; float h1 = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+      col *= 1. - .5 * step(.62, h1) * (1. - smoothstep(.09, .16, length(f - (h1 - .5) * .4))) * smoothstep(.62, .78, hp.x) * (1. - smoothstep(.95, 1., hp.x)); } }
+  if (uHeadP.y > 3.5 && uHeadP.y < 4.5) {   // fish: the rear edge of the gill cover, and the red of the gills when it lifts
+    float gy = hp.y / uHeadQ.y, ex = uHeadQ.x + .09 * gy * gy, on = (1. - smoothstep(.85, 1.05, abs(gy))) * smoothstep(.1, .16, hp.z);
+    col *= 1. - .4 * (1. - smoothstep(.005, .016, abs(hp.x - ex))) * on;
+    col = mix(col, vec3(.5, .09, .09), .85 * uGillF * on * smoothstep(ex - .17, ex - .04, hp.x) * (1. - smoothstep(ex - .012, ex + .005, hp.x)));
+    float lp = smoothstep(.9, .95, hp.x) * (1. - smoothstep(.02, .05, abs(hp.y + .05))); col = mix(col, col * vec3(1.08, .86, .82) + .04, lp * .5); }   // fleshy lips
+  if (uHeadP.y > 2.5 && uHeadP.y < 3.5 && uHeadQ.w > 0. && reg < 3.5) col = mix(col, vec3(.3, .33, .37), .42 * smoothstep(uOrca.z, uOrca.z + .025, s + .03 * dv) * (1. - smoothstep(uOrca.w - .05, uOrca.w, s + .06 * dv)) * smoothstep(.15, .45, dv) * (1. - cs));   // the grey saddle behind the dorsal fin
+  if (uHeadP.y > 2.5 && uHeadP.y < 3.5 && uHeadQ.w > 0. && reg < 2.5) {   // whale: a white oval behind and above the eye
+    vec2 pd = vec2(hp.x - uHeadE.x - uHeadQ.x, hp.y - uHeadE.y - uHeadQ.y); pd = vec2(pd.x * .985 + pd.y * .17, pd.y * .985 - pd.x * .17);   // it rises a little toward the back
+    float pe = length(pd / uHeadQ.zw) + (vnoise(vR / uHeadP.x * 14.) - .5) * .08; col = mix(col, uC1.rgb, (1. - smoothstep(.94, 1.04, pe)) * smoothstep(.1, .16, hp.z)); }
   if (uMthG.w > .5 && reg > 1.5 && reg < 2.5) { vec3 dm = vR - uMthJ.xyz; float a = dot(dm, uMthA.xyz), b = dot(dm, uMthB.xyz), fw = max(dot(dm, uMthF.xyz), dot(dm, uMthG.xyz)), wz = abs(dot(dm, uMthZ)), band = uMthJ.w * .017;
-    if (fw > uMthA.w && fw < uMthB.w && wz < uMthF.w && a < band && b > -band) {
+    // On an animal without lips the whole hollow counts, throat included: whatever lies between the jaws, inside the width of the
+    // mouth, and faces into it (down from the roof, up from the floor).
+    float zin = uMthR.z * (.12 + .88 * pow(clamp((uMthR.x - fw) / max(uMthR.x - uMthR.y, 1e-5), 0., 1.), uMthR.w)) * .97 - uMthJ.w * .008;   // half the width of the mouth here, out to the lips
+    float inner = (uMthC.w < .5 && fw > 0. && wz < zin && ((a + b > 0.) ? dv < -.2 : dv > .2)) ? 1. : 0., bm = band + inner * uMthJ.w * .07;
+    if ((uMthC.w > .5 ? fw > uMthA.w : inner > .5) && fw < uMthB.w && wz < uMthF.w && a < bm && b > -bm) {   /* with lips: everything between them forward of the corner. Without: only the hollow itself, so the rims of the jaws keep their skin */
       float inw = smoothstep(0., band * .3, -a) * smoothstep(0., band * .3, b) * (1. - smoothstep(uMthP.x - band * .4, uMthP.x, wz)) * (1. - smoothstep(uMthP.y - band * .4, uMthP.y, fw));
-      float deep = clamp((uMthP.y - fw) / max(uMthP.y - uMthA.w, 1e-5), 0., 1.), edge = 1. - smoothstep(band * .55, band, max(a, -b));
-      vec3 lin = mix(vec3(.6, .27, .28), vec3(.16, .045, .05), deep * deep) * (.85 + .3 * vnoise(vR / uMthJ.w * 40.));
-      col = mix(col, mix(vec3(.03, .022, .022), lin, inw), edge); bare = max(bare, edge); } }
+      float deep = clamp((uMthP.y - fw) / max(uMthP.y - uMthA.w, 1e-5), 0., 1.3), edge = 1. - smoothstep(band * .55, band, max(a, -b));
+      inw = max(inw, inner * (1. - smoothstep(uMthP.y - band * .4, uMthP.y, fw))); edge = max(edge, inner);
+      vec3 lin = mix(uMthC.rgb, uMthC.rgb * vec3(.27, .17, .18), min(deep * deep, 1.)) * (.85 + .3 * vnoise(vR / uMthJ.w * 40.)) * (1. - .75 * smoothstep(1., 1.3, deep));
+      col = mix(col, mix(mix(col, vec3(.03, .022, .022), uMthC.w), lin, inw), edge); bare = max(bare, edge); } }
   if (uShell > 0. && bare > .35) discard;
   // ── grain: evaluated per rigid frame and cross-faded, so it cannot stretch
 #ifdef FUR
@@ -667,7 +701,7 @@ CH.createRenderer = function (canvas, opt) {
     const split = sk.split === 'chest' ? (total - (rig.body.tail ? rig.body.tail.len : 0) - T.len * .45) / total : sk.split === 'upper' ? (total - (rig.body.tail ? rig.body.tail.len : 0) - T.len) / total + .004 : typeof sk.split === 'number' ? sk.split : -1;
     const furLen = sk.surface === 'fur' ? (sk.furLen ?? .15) : sk.surface === 'feathers' ? (sk.furLen ?? 0) : 0;
     R.skin = { C0: c4(sk.base), C1: c4(sk.belly || sk.base), C2: c4(sk.pat || '#111111'), C3: c4(sk.pat2, sk.pat2 ? 1 : 0), Ck: c4(sk.keratin || '#3a342c'), Ce: c4(sk.eye || '#c8922e'), Cg: c4(sk.glowC || sk.pat || '#ffffff'), C0b: c4(sk.base2 || sk.base), Ch: c4(sk.head, sk.head ? 1 : 0), Ct: c4(sk.tailC, sk.tailC ? 1 : 0), Cb: c4(sk.bare, sk.bare ? 1 : 0),
-      Surf: SURF_ID[sk.surface] ?? 1, Surf2: SURF_ID[sk.surface2 ?? sk.surface] ?? 1, Pat: PAT_ID[sk.pattern] ?? 0, Split: split, PScale: sk.scale ?? 1, PCon: sk.contrast ?? 1, PBreak: sk.broken ?? 0, PWarp: sk.warp ?? 1, Counter: sk.counter ?? .5, Sharp: sk.sharp ?? .25, Points: sk.points ?? 0, LimbOnly: sk.limbOnly ?? 0, TailRings: sk.tailRings ?? 0,
+      Surf: SURF_ID[sk.surface] ?? 1, Surf2: SURF_ID[sk.surface2 ?? sk.surface] ?? 1, Pat: PAT_ID[sk.pattern] ?? 0, Split: split, PScale: sk.scale ?? 1, PCon: sk.contrast ?? 1, PBreak: sk.broken ?? 0, BellyAt: sk.bellyAt ?? .5, PWarp: sk.warp ?? 1, Counter: sk.counter ?? .5, Sharp: sk.sharp ?? .25, Points: sk.points ?? 0, LimbOnly: sk.limbOnly ?? 0, TailRings: sk.tailRings ?? 0,
       Gloss: sk.gloss ?? .4, Bump: sk.bump ?? .7, Wrinkle: sk.wrinkle ?? .5, Irid: sk.irid ?? 0, Glow: sk.glow ?? 0, Pulse: sk.pulse ?? 0, Cracks: sk.cracks ?? 0, EyeGlow: (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0,
       Girth: g, BodyN: total / g, LimbN: rig.hipH / g * 1.2, SH: sHead, ST: sTail, Seg: sk.surface === 'chitin' && T.segs > 2 ? total / (T.len / T.segs) : 0, FurDen: 30 / Math.max(.25, Math.sqrt(furLen * 5 + .2)), furLen: furLen * g * .9, WaveN: 1 / (total / g) * 1.2 };
     const ey = rig.eyes.slice(0, 8), spn = rig.spots.slice(0, 8), mo = rig.mouths.slice(0, 4);
@@ -676,10 +710,12 @@ CH.createRenderer = function (canvas, opt) {
         R.skin.eyeP[i] = G.P; R.skin.eyeT.set([G.round ? -1 : e.tall ?? .5, Math.tan((e.slant ?? 0) * Math.PI / 180), rt[0] * hd[0] + rt[1] * hd[1] + rt[2] * hd[2] > 0 ? -1 : 1, G.P], i * 4); } }); R.skin.nEye = ey.length;
     R.skin.eyes = ey.slice(0, 8); R.skin.eyeRGB = lin(sk.eye || ({ fur: '#3b2616', hide: '#3b2616', chitin: '#15100c' })[sk.surface] || '#c8922e');   /* unspecified: dark in mammals and arthropods, amber otherwise */ R.skin.lidRGB = lin(sk.head || sk.base || '#777777'); R.skin.lidRGB2 = lin(sk.pat || sk.base || '#777777'); R.skin.eyeGlowK = (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0;
     { const F = rig.faces && rig.faces[0], Z4 = [0, 0, 0, 0];   // the mouth, for the body shader: static, in rest space
-      Object.assign(R.skin, F ? { MthJ: [...F.J, F.L], MthA: [...F.nA, F.xc], MthB: [...F.nB, F.reach], MthF: [...F.fA, F.hw], MthG: [...F.fB, 1], MthP: [F.hwIn, F.fIn, F.paint && F.ear ? F.ear[3] : 0, 0], MthZ: F.Z.slice() } : { MthJ: Z4, MthA: Z4, MthB: Z4, MthF: Z4, MthG: Z4, MthP: Z4, MthZ: [0, 0, 1] });
-      { const P = F && F.paint, Z3 = [0, 0, 0], fc = c => { const d = [c[0] - F.O[0], c[1] - F.O[1], c[2] - F.O[2]]; return [(d[0] * F.X[0] + d[1] * F.X[1] + d[2] * F.X[2]) / F.L, (d[0] * F.Y[0] + d[1] * F.Y[1] + d[2] * F.Y[2]) / F.L, Math.abs(d[0] * F.Z[0] + d[1] * F.Z[1] + d[2] * F.Z[2]) / F.L]; };
+      Object.assign(R.skin, F ? { MthJ: [...F.J, F.L], MthA: [...F.nA, F.xc], MthB: [...F.nB, F.reach], MthF: [...F.fA, F.hw], MthG: [...F.fB, 1], MthP: [F.hwIn, F.fIn, F.paint && F.ear ? F.ear[3] : 0, 0], MthR: F.arch ? [F.arch[0], F.arch[1], F.archW || F.arch[2], F.arch[3]] : Z4, MthZ: F.Z.slice() } : { MthJ: Z4, MthA: Z4, MthB: Z4, MthF: Z4, MthG: Z4, MthP: Z4, MthR: Z4, MthZ: [0, 0, 1] });
+      { const P = F && F.paint === 'tiger', Z3 = [0, 0, 0], fc = c => { const d = [c[0] - F.O[0], c[1] - F.O[1], c[2] - F.O[2]]; return [(d[0] * F.X[0] + d[1] * F.X[1] + d[2] * F.X[2]) / F.L, (d[0] * F.Y[0] + d[1] * F.Y[1] + d[2] * F.Y[2]) / F.L, Math.abs(d[0] * F.Z[0] + d[1] * F.Z[1] + d[2] * F.Z[2]) / F.L]; };
         const e0 = P && rig.eyes.find(e => e.bone === F.hb), ef = e0 ? fc(e0.c) : [.6, .07, .14], pc = P && F.pad ? [...fc(F.pad), F.pad[3] / F.L] : [0, 0, 0, .1]; if (P && F.pad) pc[2] = F.pad[4] / F.L;
         Object.assign(R.skin, P ? { FaceO: F.O, FaceX: F.X, FaceY: F.Y, FaceK: [F.ear ? F.ear[2] : 0, F.L, ef[0], ef[1]], FaceE: [ef[2], F.ear ? F.ear[0] : 0, F.ear ? F.ear[1] : 0, sk.pattern === 'stripes' ? (sk.contrast ?? 1) : 0],   /* bars and eye lines only on a striped cat */ NoseP: F.nose, PadP: pc } : { FaceO: Z3, FaceX: [1, 0, 0], FaceY: [0, 1, 0], FaceK: Z4, FaceE: Z4, NoseP: [0, 0, 0, 1], PadP: [0, 0, 0, 1] }); }
+      { const PLAN = { cat: 1, shark: 2, whale: 3, fish: 4 }, e0 = F && rig.eyes.find(e => e.bone === F.hb), hc = c => { const d = [c[0] - F.O[0], c[1] - F.O[1], c[2] - F.O[2]]; return [(d[0] * F.X[0] + d[1] * F.X[1] + d[2] * F.X[2]) / F.L, (d[0] * F.Y[0] + d[1] * F.Y[1] + d[2] * F.Y[2]) / F.L, Math.abs(d[0] * F.Z[0] + d[1] * F.Z[1] + d[2] * F.Z[2]) / F.L]; };
+        Object.assign(R.skin, F ? { HeadO: F.O, HeadX: F.X, HeadY: F.Y, HeadP: [F.L, PLAN[F.plan] || 1, (F.belly || [9, 9])[0], (F.belly || [9, 9])[1]], HeadE: e0 ? [...hc(e0.c), e0.r / F.L] : [0, 0, 0, 0], Orca: F.flank || [0, 0, 0, 0], HeadQ: F.patch || (F.gillEdge ? [...F.gillEdge, 0, 0] : [...(F.gillsAt || [.03, .078, .17]), 0]), MthC: [...(F.lining || [.6, .27, .28]), F.lipDark ?? 1] } : { HeadO: [0, 0, 0], HeadX: [1, 0, 0], HeadY: [0, 1, 0], HeadP: [0, 0, 0, 0], HeadE: [0, 0, 0, 0], HeadQ: [0, 0, 0, 0], Orca: [0, 0, 0, 0], MthC: [.6, .27, .28, 1] }); R.skin.GillF = 0; R.skin.Dark = 0; }
       const tm = F ? toothMesh(rig) : null; tooth = null;
       if (tm && tm.I.length) { gl.bindVertexArray(toothVao); gl.bindBuffer(gl.ARRAY_BUFFER, toothVB); gl.bufferData(gl.ARRAY_BUFFER, tm.V, gl.STATIC_DRAW); for (let k = 0; k < 3; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 3, gl.FLOAT, false, 36, k * 12); }
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, toothIB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tm.I, gl.STATIC_DRAW); gl.bindVertexArray(null); tooth = tm; }
@@ -753,11 +789,12 @@ CH.createRenderer = function (canvas, opt) {
     const VP = M4.mul(M4.persp(c.fov, W / H, c.dist * .05, c.dist * 12 + cur.rad * 8), M4.look(eye, c.tgt, [0, 1, 0]));
     const sun = norm([.45, .82, .5]), sr = cur.rad * 1.35, sc = [c.tgt[0], Math.max(c.tgt[1], sr * .3), c.tgt[2]];
     const LVP = M4.mul(M4.ortho(-sr, sr, -sr, sr, .1, sr * 6), M4.look(madd(sc, sun, sr * 3), sc, [0, 1, 0]));
-    sk.open = st.face ? (1 - (st.face.blink || 0)) * (1 - .6 * (st.face.squint || 0)) : 1; sk.Snarl = (st.face && st.face.snarl) || 0;
+    sk.open = st.face ? (1 - (st.face.blink || 0)) * (1 - .6 * (st.face.squint || 0)) : 1; sk.Snarl = (st.face && st.face.snarl) || 0; sk.GillF = (st.face && st.face.gill) || 0; sk.Dark = (st.face && st.face.dark) || 0;
     if (sk.eyeP) for (let i = 0; i < sk.nEye; i++) sk.eyeT[i * 4 + 3] = sk.eyeP[i] * (1 + .6 * ((st.face && st.face.pupil) || 0));   // pupils widen in a threat if (sk.eyeS) for (let i = 0; i < sk.nEye; i++) if (sk.eyeS[i * 4 + 3] >= 0) sk.eyeS[i * 4 + 3] = sk.eyes[i].lid ? sk.open : 1;
     // Eyes that live in the skin are shaded in the head's own frame: where each is looking now, and how the head is turned.
     (sk.eyes || []).forEach((e, i) => { const K = e.G; if (!K || !K.cut) return; const D = (rig.D && rig.D[e.bone]) || [1, 0, 0, 0, 1, 0, 0, 0, 1], h = rig.bones[e.bone].head, H = (rig.Hd && rig.Hd[e.bone]) || h, fe = (st.face && st.face.each && st.face.each[i]) || st.face || {};
-      const ya = fe.yaw || 0, cy = Math.cos(ya), sy = Math.sin(ya), k = e.up, d = e.dir, kd = k[0] * d[0] + k[1] * d[1] + k[2] * d[2], x = [k[1] * d[2] - k[2] * d[1], k[2] * d[0] - k[0] * d[2], k[0] * d[1] - k[1] * d[0]];
+      const k = e.up, d = e.dir, kd = k[0] * d[0] + k[1] * d[1] + k[2] * d[2], x = [k[1] * d[2] - k[2] * d[1], k[2] * d[0] - k[0] * d[2], k[0] * d[1] - k[1] * d[0]];
+      const fa = e.fwdAx || [1, 0, 0], rl = (st.face && st.face.roll) || 0, ya = (fe.yaw || 0) + rl * 1.25 * (x[0] * fa[0] + x[1] * fa[1] + x[2] * fa[2] > 0 ? -1 : 1), cy = Math.cos(ya), sy = Math.sin(ya);   // a shark rolls its eyes back, toward the tail, as it bites
       let gz = [d[0] * cy + x[0] * sy + k[0] * kd * (1 - cy), d[1] * cy + x[1] * sy + k[1] * kd * (1 - cy), d[2] * cy + x[2] * sy + k[2] * kd * (1 - cy)]; const cp = Math.cos(fe.pitch || 0), sp = Math.sin(fe.pitch || 0);
       sk.eyeG.set([gz[0] * cp + k[0] * sp, gz[1] * cp + k[1] * sp, gz[2] * cp + k[2] * sp, e.r * K.ball], i * 4); sk.eyeM.set(D, i * 9); });
     { const dm = rig.dimples || [], n = Math.min(8, dm.length); for (let i = 0; i < n; i++) { const m = dm[i], D = rig.D && rig.D[m[5]], H = rig.Hd && rig.Hd[m[5]], h = rig.bones[m[5]].head; if (!D) { dimN = 0; break; } const x = m[0] - h[0], y = m[1] - h[1], z = m[2] - h[2]; dimP.set([H[0] + D[0] * x + D[3] * y + D[6] * z, H[1] + D[1] * x + D[4] * y + D[7] * z, H[2] + D[2] * x + D[5] * y + D[8] * z, m[3]], i * 4); dimA[i] = m[4]; dimN = n; } if (!n) dimN = 0; }
@@ -806,7 +843,7 @@ CH.createRenderer = function (canvas, opt) {
     if (dbg < 2 && tooth && cur.rig.D && cur.rig.faces) { const rig = cur.rig;   // teeth and tongue, each riding on the skull or the jaw
       gl.useProgram(pTooth.p); gl.uniformMatrix4fv(pTooth.u.uVP, false, VP); set(pTooth, light); gl.bindVertexArray(toothVao); gl.disable(gl.CULL_FACE);
       rig.faces.forEach((F, i) => { const Dh = rig.D[F.hb], Dj = rig.D[F.jb]; if (!Dh || !Dj || !tooth.ranges[i]) return; const rel = m3mul(m3t(Dh), Dj), cb = m3v(rel, F.nB), g = Math.acos(clamp(cb[0] * F.nA[0] + cb[1] * F.nA[1] + cb[2] * F.nA[2], -1, 1));   // how far the mouth is open now
-        gl.uniformMatrix3fv(pTooth.u.uTD, false, new Float32Array([...Dh, ...Dj])); gl.uniform3fv(pTooth.u.uTH, new Float32Array([...rig.Hd[F.hb], ...rig.Hd[F.jb]])); gl.uniform3fv(pTooth.u.uTh, new Float32Array([...rig.bones[F.hb].head, ...rig.bones[F.jb].head]));
+        const tb = F.tb ?? F.hb;   /* the upper teeth ride on the skull, or on the upper jaw where that moves */ gl.uniformMatrix3fv(pTooth.u.uTD, false, new Float32Array([...rig.D[tb], ...Dj])); gl.uniform3fv(pTooth.u.uTH, new Float32Array([...rig.Hd[tb], ...rig.Hd[F.jb]])); gl.uniform3fv(pTooth.u.uTh, new Float32Array([...rig.bones[tb].head, ...rig.bones[F.jb].head]));
         gl.uniform3fv(pTooth.u.uJ, F.J); gl.uniform3fv(pTooth.u.uCa, cb); gl.uniform3fv(pTooth.u.uCb, m3v(m3t(rel), F.nA)); gl.uniform4f(pTooth.u.uPl, clamp(.25 + g * 1.6, .25, 1), g, F.L * .012, 0);
         gl.drawElements(gl.TRIANGLES, tooth.ranges[i][1], gl.UNSIGNED_SHORT, tooth.ranges[i][0] * 2); });
       gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);

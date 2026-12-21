@@ -23,7 +23,8 @@ node build.js            # concatenates src/ into index.html
 node test/sweep.js       # every creature × every gait it supports, lab checks tallied
 node test/prompts.js     # prompt reader → build → motion → lab for 41 prompts
 node test/export.js      # writes .glb files into out/ and checks their structure
-node test/gesture.js     # roar and bite on every animal with a skull-built face: order, size and timing
+node test/gesture.js     # each animal's bite (or strike) and threat display: order, size and timing
+node test/anatomy.js     # mouths against measured animals: position, size, teeth, how the bite goes
 ```
 
 `test/motion.js` is described under Motion lab. `test/flow.js`, `test/sheet.js`, `test/perf.js` and `test/ask.js` drive the page in a headless browser and need Playwright (`npm i playwright`; set `CHROME` to use an installed Chrome).
@@ -118,6 +119,38 @@ Limits:
 - **Paint, in the shader:** anything flat. It is computed per pixel in the animal's own coordinates, so it is sharp at any zoom whatever the mesh: stripes, whisker spots, lips, the nose pad, the eye between its lids.
 - **A piece of its own, riding on a bone:** anything thin or hard that the mesh cannot hold: teeth, tongue, whiskers. Claws, quills, antennae and eyelashes would go the same way.
 
+## Heads of the water animals
+
+A cat's head is given as named parts. Any other head is a plain list of shapes (`skull.parts`), with the mouth shut, in fractions of head length, each saying what it rides on: the skull, the jaw, the upper-jaw bone (`lip`), a gill cover, or two of them. Everything after the shapes is shared with the cats: hinge, lip planes, the mouth's inside, teeth, and what gestures move.
+
+| head | built for | what it has |
+|---|---|---|
+| `shark` | white shark | conical snout, underslung U-shaped mouth, an upper jaw that slides forward and down, 26 + 24 flat triangular teeth with replacement rows, five long gill slits, a lidless eye that rolls back, snout pores |
+| `whale` | killer whale, bottlenose dolphin, blue whale | melon, long mouth to the eye, cone teeth that interlock (or baleen plates), tongue, blowhole, lips that seal; the killer whale's eye patch, flank patch and saddle |
+| `fish` | carp, koi, goldfish | small mouth at the front with no teeth, an upper jaw that shoots forward, gill covers on hinges, two barbels a side |
+
+Three rules came out of getting these to work, and they apply to any head added later:
+
+- **Nothing of the skull or the trunk may lie below the lip line where the mouth is.** What is there has to ride on the jaw, or it stays behind as a wall when the mouth opens.
+- **The jaw joint goes where it really is**, not at the corner of the mouth. On a killer whale it is at the back of the skull; the corner of the mouth is soft tissue far ahead of it.
+- **The head is modelled open wide enough (about 30 degrees) that the two lips are separate surfaces from the corner forward**, and the lips overlap by a hair, not more, so they seal without burying each other.
+
+Octopus, squid and crab have no skull. The crab's pincer has a moving finger with its own bone; the octopus's arms spread and close; both have their own gestures (below).
+
+## Mouths measured against real animals
+
+`CH.ANATOMY` holds published measurements and `CH.mouthCheck(rig, M)` reads the same quantities off the built creature: where the mouth sits, how long and wide it is, where the eye and blowhole are, tooth count and height, and from the bite itself how far the snout lifts, how long the jaw takes to drop and how long the whole bite lasts. `node test/anatomy.js` prints every row; the Lab tab shows the result as one row.
+
+| animal | measured against | what is compared |
+|---|---|---|
+| white shark | a 5.83 m specimen (De Maddalena, Glaizot & Oliver 2003); Tricas & McCosker 1984 for the bite | snout to mouth 6.0% of length, mouth 5.15% long and 8.6% wide, snout to eye 5.5%, first gill slit at 20.9%, gill slits 9.4 to 10.3% high, dorsal fin at 37.7%, 26 and 24 teeth, tooth height 0.79%; snout lift 30 to 40 degrees, jaw drop 0.14 s, whole bite 0.75 to 1.71 s |
+| killer whale | a 4.95 m male (Visser & Fertl 2000); Heyning & Dahlheim 1988 | tip of jaw to corner of mouth 12.5%, to eye 12.7%, to blowhole 11.1%, to flipper 21.2%, to dorsal fin 53.9%; 10 to 14 teeth per half jaw |
+| bottlenose dolphin | a 2.9 m male (Mammals of Texas); Bloodworth & Marshall 2005 | mouth 11.0% of length, 20 to 26 and 18 to 24 teeth per half jaw, tooth height, jaws opening 17 to 34 degrees |
+| blue whale | minke whale lunges (Arnold et al. 2005) | lower jaw drops 35 to 45 degrees |
+| carp | Mosad (mirror carp); FishBase; Farag et al. 2014 | head 30 to 38% of standard length, total over standard length 1.20 to 1.32, body depth, no jaw teeth, four barbels |
+
+Lengths are percentages of body length measured the way the source measured it: a shark's with the tail lobe laid back, a whale's to the notch of the flukes. No measured figure was found for how far a killer whale opens its jaws or for a carp's mouth size, so those are judgment and are not checked.
+
 ## Gestures: roar and bite
 
 A gesture is something the animal does once, when asked, laid over whatever else it is doing. It is written as a set of channels over time, and none of them knows what animal this is:
@@ -135,11 +168,25 @@ A gesture is something the animal does once, when asked, laid over whatever else
 
 **Bite** is a rock back, a lunge with the neck reaching out and down and the mouth opening on the way, the jaw snapping shut in about 50 ms at full reach, a hold with a short tug, and the way back.
 
-Both are in the Motion tab (Roar, Bite) for any creature with a skull-built face, which today is the cats. `M.act = { kind, t0 }` starts one; `M.gest(t, headIndex)` returns the channels. A new gesture is one more branch there. Another animal gets both the moment it is given a skull, lip bone and ear bones by `buildSkull`, with nothing to write per animal.
+Both are in the Motion tab for any creature that has gestures; the buttons are named for what the animal does. `M.act = { kind, t0 }` starts one; `M.gest(t, headIndex)` returns the channels. A new gesture is one more branch there. Another animal gets both the moment it is given a skull, lip bone and ear bones by `buildSkull`, with nothing to write per animal.
 
 `CH.gestCheck(rig, M)` measures them from the bones over time (20 checks: gape, how long it is held, lip lift, lips before jaw, ears before the mouth is open, eyes, pupils, head travel, rock back, reach, snap time, snap at full reach, and that everything returns to rest). Sizes are judged in head lengths, so a house cat and a tiger are held to the same standard. The Lab tab shows the result as two rows, and `node test/gesture.js` prints every line.
 
-The exported `.glb` carries `roar` and `bite` as extra animation clips next to the gait. What a gesture does to the eyes and the nose creases is paint, so those are not in the file, and neither are the teeth, tongue and whiskers.
+### The water animals' own two
+
+Which set an animal plays is decided by how its head is built, or for an animal with no skull by its body. The channels are the same idea with a few more: `gill` (slits billow, covers flare), `roll` (the eye rolls back), `fins`, `arch`, and for claws and arms `claw`, `spread`, `pinch`.
+
+| animal | bite or strike | threat display |
+|---|---|---|
+| shark | Tricas & McCosker's five parts in order: snout lifts, lower jaw drops, upper jaw is thrust out, jaws shut, snout drops; the eyes roll back; then a head shake | the agonistic display (Johnson & Nelson 1973): snout up, back arched, pectoral fins pressed down, jaws gaping, gills billowing |
+| whales | lunge, snap, shake; slower the bigger the animal | open-mouth threat with jaw claps and a head jerk |
+| carp | a suction strike: a dart, the mouth shot out and open, the gill covers lifting a moment after | gill covers lifted so the red of the gills shows, mouth open, fins out, quivering. This is the frontal display many fish make (best known from fighting fish and cichlids); it is not recorded for carp in particular |
+| crab | claws lifted, then thrown forward and shut in about 50 ms (30 to 60 ms measured in the shore crab, Ellam 1978) | claws raised and held open, body high on its legs |
+| octopus, squid | gathers, shoots forward, throws its arms open and closes them | dark, standing tall, arms and web spread (Scheel et al. 2016) |
+
+`CH.gestCheck` measures each against its own list: the order of the shark's five parts, the number of jaw claps, the gill covers following the mouth, the crab's strike time, and that everything returns to rest.
+
+The exported `.glb` carries each animal's two gestures as extra animation clips next to the gait, named for what they are (`roar`, `threat`, `bite`, `pinch`, `grab`). What a gesture does to the eyes and the nose creases is paint, so those are not in the file, and neither are the teeth, tongue and whiskers.
 
 ## Coat coherence: does the head belong to the body?
 
@@ -184,6 +231,10 @@ Limits: the open motion-capture recordings (PFERD and others) could not be downl
 
 - Developed against a software renderer. Frame rate and stability on real phone GPUs are not verified.
 - Faces other than the cats' are crude, and humanoid torsos are mannequin-level.
-- Roar and bite exist only for the cats so far, because only they have a moving jaw. The corners of the mouth do not pull back, there are no cheek or brow muscles, and no sound.
+- Moving jaws and gestures exist for the cats and the water animals. The other land animals still have the old heads. The corners of the mouth do not pull back, there are no cheek or brow muscles, and no sound.
+- A fish's gill cover only lifts a few degrees; swung further out the thin plate tears, so the display is carried by the painted red of the gills.
+- Faint rings show along the trunk and tail of the grey whales where the body segments meet.
+- Of the water animals, the eel and the crocodile still have the old heads. The carp is the roughest of the new ones: its forehead is lumpy and its dorsal fin is a plain triangle. The blue whale has no throat pleats.
+- A web of skin can show at the corner of a wide-open mouth, and a shut lip line is slightly stepped at mesh resolution.
 - Folded wings are thin bundles; membrane wings can show stray vertices mid-flap.
 - Skin strain at bending joints is real and visible in the Strain view. Only the grain is stretch-free.

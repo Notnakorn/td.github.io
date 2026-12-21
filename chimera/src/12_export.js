@@ -42,7 +42,7 @@ CH.exportGLB = function (rig, geo, M, colors, name) {
     for (let i = 0; i < nb; i++) { samplers.push({ input: aT, output: A(rot[i], 5126, 'VEC4', n + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'rotation' } }); samplers.push({ input: aT, output: A(tr[i], 5126, 'VEC3', n + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'translation' } }); }
     return { name: cname, samplers, channels }; };
   const animations = [clip(M.name, M.T, F, u => M.pose(u % 1, 0))];
-  if (rig.faces && rig.faces.length && M.gestLen) for (const k of Object.keys(M.gestLen)) { const L = M.gestLen[k]; M.act = { kind: k, t0: 0 }; animations.push(clip(k, L, Math.round(L * 30), u => M.pose(0, u * L))); M.act = null; }
+  if (M.gestLen) for (const k of Object.keys(M.gestLen)) { const L = M.gestLen[k]; M.act = { kind: k, t0: 0 }; animations.push(clip(((M.gestName || {})[k] || k).toLowerCase(), L, Math.round(L * 30), u => M.pose(0, u * L))); M.act = null; }   // named for what this animal does: roar and bite, threat and bite, threat and pinch
   M.mo.alive = keep; M.act = keepAct; M.pose(0, 0);
   const attr = { POSITION: aPos, NORMAL: aNrm, JOINTS_0: aJnt, WEIGHTS_0: aWgt }; if (aCol >= 0) attr.COLOR_0 = aCol;
   const gltf = { asset: { version: '2.0', generator: 'Chimera creature engine' }, scene: 0, scenes: [{ nodes: [0, nb + 1] }], nodes, meshes: [{ name: 'skin', primitives: [{ attributes: attr, indices: aIdx, material: 0 }] }], materials: [{ name: 'skin', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: .7 } }],
