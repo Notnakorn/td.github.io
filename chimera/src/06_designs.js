@@ -15,17 +15,13 @@ Object.assign(BASES.wolf.body.head.eye, { look: 1.04, tilt: 28, side: .52, fwd: 
 // upper canine 56 mm; a tiger-like skull in PMC3189913 gives the lower jaw 0.64 of the skull's length and the lower canine 0.72 of
 // the upper. From front-on photographs of tigers (AFHQ samples): eye centres 0.40 of the face width apart, each eye 0.12 of it
 // wide, nose pad 0.24, the white muzzle 0.49, and the eye line 0.42 of the way from the crown to the chin.
-BASES.tiger.body.neck.r = [.142, .104];
-// A tiger is muscle under a short coat: deep chest, tucked waist, heavy forelimbs and haunches. The earlier body was a barrel in long fur.
-Object.assign(BASES.tiger.body.torso, { r: [.136, .138, .152, .17, .158], asp: [1.1, 1.05, 1.14, 1.3, 1.24] });   // haunch, flank, ribs, chest, shoulders
-Object.assign(BASES.tiger.body.limbs[0], { r: [.13, .074, .049, .052, .045], aspT: .7, muscle: 1.05, mass: 1.02, calf: 1.12 }); Object.assign(BASES.tiger.body.limbs[1], { r: [.118, .075, .052, .055, .046], aspT: .74, muscle: 1.0, mass: 1.08, calf: 1.14 });
-Object.assign(BASES.tiger.skin, { furLen: .06, gloss: .52 });
-BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8, fur: .3,
-  skull: { cran: { x0: .2, x1: .46, y: .068, r: .25, asp: .87 }, cheek: { xb: .3, xf: .65, y: -.03, zb: .285, zf: .225, r: .094 },
-    bridge: { x0: .46, y0: .15, x1: .9, y1: .045, r0: .115, r1: .078 }, brow: { x: .58, y: .172, z: .16, r: .05 },
-    muzzle: { x0: .62, x1: .88, y: -.05, r0: .135, r1: .12, asp: .82, lip: { x0: .66, x1: .87, z: .12, r: .046 } }, pad: { x: .865, y: -.085, z: .08, r: .081 }, nose: { x: .955, y: .0, r: .062 },
+BASES.tiger.body.neck.r = [.145, .1];
+BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8,
+  skull: { cran: { x0: .2, x1: .46, y: .058, r: .262, asp: .8 }, cheek: { xb: .3, xf: .65, y: -.005, zb: .29, zf: .228, r: .082 },
+    bridge: { x0: .46, y0: .15, x1: .9, y1: .045, r0: .105, r1: .076 }, brow: { x: .58, y: .172, z: .165, r: .054 },
+    muzzle: { x0: .62, x1: .88, y: -.05, r0: .135, r1: .12, asp: .82, lip: { x0: .66, x1: .87, z: .12, r: .046 } }, pad: { x: .865, y: -.085, z: .078, r: .075 }, nose: { x: .955, y: .0, r: .062 },
     hinge: { x: .235, y: -.14, z: .21 }, seam: { x: .905, y: -.18 }, corner: .66, eyeX: .64,
-    jaw: { x0: .31, y0: -.215, x1: .8, y1: -.236, r0: .13, r1: .112, asp: .6, chin: { x: .815, y: -.248, r: .08 }, ramus: .085, lip: { x0: .66, x1: .85, z: .108, r: .042 } }, open: 26, gape: 62,
+    jaw: { x0: .31, y0: -.215, x1: .8, y1: -.236, r0: .122, r1: .11, asp: .62, chin: { x: .815, y: -.246, r: .072 }, ramus: .074, lip: { x0: .66, x1: .85, z: .108, r: .042 } }, open: 26, gape: 62,
     // teeth: [distance along the jaw, half-spacing, height, radius]; a cat has 3 incisors, 1 canine and 3 or 4 cheek teeth a side
     teeth: { upper: { incisors: [[.895, .014, .034, .012], [.89, .04, .036, .012], [.878, .064, .044, .014]], canine: [.83, .112, .147, .033], cheek: [[.72, .135, .044, .03], [.655, .15, .056, .04], [.6, .158, .046, .03]] },
       lower: { incisors: [[.875, .012, .028, .01], [.87, .034, .03, .01], [.86, .055, .034, .011]], canine: [.862, .088, .106, .028], cheek: [[.735, .118, .036, .026], [.675, .13, .046, .034], [.615, .138, .05, .036]] },

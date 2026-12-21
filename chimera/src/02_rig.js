@@ -42,32 +42,32 @@ CH.buildRig = function (body) {
   // the skull to the tip of the nose, y up, z out to the side. The upper skull rides on the head bone; the lower jaw has a bone of
   // its own, hinged where a real jaw is, and the head is modelled with the mouth open so that it has an inside to show.
   function buildSkull(K, hI, hb, nk, E, hd, up, side, H) {
-    const L = H.len, Pt = (x, y, z) => add(add(madd(E, hd, x * L), mul(up, y * L)), mul(side, z * L)), fur = H.fur ?? .5, sx = x => sHead(clamp(x, 0, 1) * L / (L + (H.snout ? H.snout.len : 0)));
+    const L = H.len, Pt = (x, y, z) => add(add(madd(E, hd, x * L), mul(up, y * L)), mul(side, z * L)), fur = H.fur ?? 1,   /* each part of the face scales this: the coat shortens steadily from the neck to the nose */ sx = x => sHead(clamp(x, 0, 1) * L / (L + (H.snout ? H.snout.len : 0)));
     const O = (x, o) => Object.assign({ reg: 2, fur, s: sx(x), part: part(), fine: 1 }, o || {});   // fine: the small shapes of a face do not get to set the mesh density of the whole animal
     const c = K.cran, ck = K.cheek, bg = K.bridge, bw = K.brow, mz = K.muzzle, pd = K.pad, ns = K.nose, hg = K.hinge, sm = K.seam, jw = K.jaw;
-    cap(hb, Pt(c.x0, c.y, 0), Pt(c.x1, c.y + .012, 0), c.r * L, c.r * L * .96, O(c.x0, { asp: c.asp ?? .92 }));                      // braincase
+    cap(hb, Pt(c.x0, c.y, 0), Pt(c.x1, c.y + .012, 0), c.r * L, c.r * L * .96, O(c.x0, { asp: c.asp ?? .92, fur: fur * .5 }));                      // braincase
     for (const sd of [-1, 1]) {
-      cap(hb, Pt(ck.xb, ck.y, sd * ck.zb), Pt(ck.xf, ck.y - .012, sd * ck.zf), ck.r * L, ck.r * L * .8, O(ck.xb, { asp: 1.1 }));    // cheekbone: the widest part of the face
-      if (bw) cap(hb, Pt(bw.x - .06, bw.y + .02, sd * (bw.z - .05)), Pt(bw.x + .04, bw.y - .012, sd * (bw.z + .06)), bw.r * L, bw.r * L * .8, O(bw.x));   // brow over the eye
-      if (pd) { const q = Pt(pd.x, pd.y, sd * pd.z); cap(hb, q, q, pd.r * L, pd.r * L, O(pd.x, { fur: fur * .6 })); }                  // whisker pad, which carries the upper lip
+      cap(hb, Pt(ck.xb, ck.y, sd * ck.zb), Pt(ck.xf, ck.y - .012, sd * ck.zf), ck.r * L, ck.r * L * .8, O(ck.xb, { asp: 1.1, fur: fur * .46 }));    // cheekbone: the widest part of the face
+      if (bw) cap(hb, Pt(bw.x - .06, bw.y + .02, sd * (bw.z - .05)), Pt(bw.x + .04, bw.y - .012, sd * (bw.z + .06)), bw.r * L, bw.r * L * .8, O(bw.x, { fur: fur * .32 }));   // brow over the eye
+      if (pd) { const q = Pt(pd.x, pd.y, sd * pd.z); cap(hb, q, q, pd.r * L, pd.r * L, O(pd.x, { fur: fur * .26 })); }                  // whisker pad, which carries the upper lip
     }
-    cap(hb, Pt(bg.x0, bg.y0, 0), Pt(bg.x1, bg.y1, 0), bg.r0 * L, bg.r1 * L, O(bg.x0, { asp: .8 }));                                   // forehead running down into the bridge of the nose
-    cap(hb, Pt(mz.x0, mz.y, 0), Pt(mz.x1, mz.y - .018, 0), mz.r0 * L, mz.r1 * L, O(mz.x0, { asp: mz.asp ?? .78, fur: fur * .6 }));   // upper jaw
+    cap(hb, Pt(bg.x0, bg.y0, 0), Pt(bg.x1, bg.y1, 0), bg.r0 * L, bg.r1 * L, O(bg.x0, { asp: .8, fur: fur * .32 }));                                   // forehead running down into the bridge of the nose
+    cap(hb, Pt(mz.x0, mz.y, 0), Pt(mz.x1, mz.y - .018, 0), mz.r0 * L, mz.r1 * L, O(mz.x0, { asp: mz.asp ?? .78, fur: fur * .24 }));   // upper jaw
     cap(hb, Pt(ns.x - ns.r * .55, ns.y + .012, 0), Pt(ns.x, ns.y, 0), ns.r * L, ns.r * L * .85, O(ns.x, { asp: .82, fur: 0 }));       // the nose itself, bare
     // the hinge, and the two planes the lips lie in: the upper one fixed to the skull, the lower one turning with the jaw
     const Jc = Pt(hg.x, hg.y, 0), S = Pt(sm.x, sm.y, 0), fA = norm(sub(S, Jc)), nA = norm(cross(side, fA)), th0 = (K.open ?? 26) * DEG, Ro = m3axis(side, -th0), fB = m3v(Ro, fA), nB = m3v(Ro, nA);
     const Pj = (x, y, z) => add(Jc, m3v(Ro, sub(Pt(x, y, z), Jc))), uj = m3v(Ro, up), yA = x => hg.y + (sm.y - hg.y) * (x - hg.x) / (sm.x - hg.x);
     cap(hb, Pt(hg.x + .22, yA(hg.x + .22) + .04, 0), Pt(mz.x1, yA(mz.x1) + .036, 0), mz.r0 * L * .9, mz.r1 * L * .9, O(mz.x0, { asp: .42, fur: 0 }));   // roof of the mouth
     const jb = bone('jaw' + hI, hb, Jc, Pj(jw.chin.x + .06, jw.chin.y, 0), 'jaw', { hI }); nk.jaw = jb;
-    cap(jb, Pj(jw.x0, jw.y0, 0), Pj(jw.x1, jw.y1, 0), jw.r0 * L, jw.r1 * L, O(jw.x0, { asp: jw.asp ?? .7, u: uj, fur: fur * .6 }));   // lower jaw
-    { const q = Pj(jw.chin.x, jw.chin.y, 0); cap(jb, q, q, jw.chin.r * L, jw.chin.r * L, O(jw.chin.x, { fur: fur * .6 })); }                // chin
+    cap(jb, Pj(jw.x0, jw.y0, 0), Pj(jw.x1, jw.y1, 0), jw.r0 * L, jw.r1 * L, O(jw.x0, { asp: jw.asp ?? .7, u: uj, fur: fur * .34 }));   // lower jaw
+    { const q = Pj(jw.chin.x, jw.chin.y, 0); cap(jb, q, q, jw.chin.r * L, jw.chin.r * L, O(jw.chin.x, { fur: fur * .3 })); }                // chin
     for (const sd of [-1, 1]) {
-      cap(jb, Pj(hg.x + .03, hg.y - .01, sd * hg.z), Pj(jw.x0 + .16, jw.y0 + .01, sd * jw.r0 * .78), jw.ramus * L, jw.ramus * L * .9, O(jw.x0));   // the jaw's rising branch
-      cap(hb, Pt(ck.xb + .1, ck.y - .03, sd * ck.zb * .94), Pj(jw.x0 + .06, jw.y0 - .015, sd * jw.r0 * .87), ck.r * L * 1.1, ck.r * L * .95, O(ck.xb, { b2: jb }));   // the chewing muscle, from cheekbone to jaw: it stretches as the mouth opens
+      cap(jb, Pj(hg.x + .03, hg.y - .01, sd * hg.z), Pj(jw.x0 + .16, jw.y0 + .01, sd * jw.r0 * .78), jw.ramus * L, jw.ramus * L * .9, O(jw.x0, { fur: fur * .6 }));   // the jaw's rising branch
+      cap(hb, Pt(ck.xb + .1, ck.y - .03, sd * ck.zb * .94), Pj(jw.x0 + .06, jw.y0 - .015, sd * jw.r0 * .87), ck.r * L * .98, ck.r * L * .84, O(ck.xb, { b2: jb, fur: fur * .44 }));   // the chewing muscle, from cheekbone to jaw: it stretches as the mouth opens
       // lips: a roll of flesh along each edge of each jaw, so the two meet in a line instead of leaving the gap two round jaws would
       const ul = mz.lip, ll = jw.lip;
-      if (ul) cap(hb, Pt(ul.x0, yA(ul.x0) + ul.r * .82, sd * ul.z), Pt(ul.x1, yA(ul.x1) + ul.r * .82, sd * ul.z * .92), ul.r * L, ul.r * L, O(ul.x0, { fur: fur * .4 }));
-      if (ll) cap(jb, Pj(ll.x0, yA(ll.x0) - ll.r * .82, sd * ll.z), Pj(ll.x1, yA(ll.x1) - ll.r * .82, sd * ll.z * .9), ll.r * L, ll.r * L, O(ll.x0, { fur: fur * .4 }));
+      if (ul) cap(hb, Pt(ul.x0, yA(ul.x0) + ul.r * .82, sd * ul.z), Pt(ul.x1, yA(ul.x1) + ul.r * .82, sd * ul.z * .92), ul.r * L, ul.r * L, O(ul.x0, { fur: fur * .2 }));
+      if (ll) cap(jb, Pj(ll.x0, yA(ll.x0) - ll.r * .82, sd * ll.z), Pj(ll.x1, yA(ll.x1) - ll.r * .82, sd * ll.z * .9), ll.r * L, ll.r * L, O(ll.x0, { fur: fur * .2 }));
       spots.push({ c: Pt(ns.x + ns.r * .5, ns.y - ns.r * .12, sd * ns.r * .52), r: ns.r * L * .26 });
     }
     const F = { hI, hb, jb, L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
@@ -145,7 +145,7 @@ CH.buildRig = function (body) {
       const u = (i + .5) / nN, p = (lerp(p0, N.pitch, u) + (N.curve || 0) * Math.sin(TAU * u)) * DEG, y = yawF * Math.pow(u, .7);
       const d = [Math.cos(p) * Math.cos(y), Math.sin(p), Math.cos(p) * Math.sin(y)], nx = madd(cur, d, N.len / nN);
       pb = bone('neck' + hI + '_' + i, pb, cur, nx, 'neck', { u, hI }); nk.bones.push(pb);
-      cap(pb, cur, nx, prof(N.r, i / nN), prof(N.r, (i + 1) / nN), { asp: prof(N.asp ?? 1, u), part: pN, chain: chN, sA: sNeck(i / nN), sB: sNeck((i + 1) / nN), reg: 1, fur: N.fur ?? 1, mane: N.mane || 0 });
+      cap(pb, cur, nx, prof(N.r, i / nN), prof(N.r, (i + 1) / nN), { asp: prof(N.asp ?? 1, u), part: pN, chain: chN, sA: sNeck(i / nN), sB: sNeck((i + 1) / nN), reg: 1, fur: (N.fur ?? 1) * (H.skull && !H.none ? 1 - .28 * (i + .5) / nN : 1), mane: N.mane || 0 });   // toward a skull-built head the coat begins to shorten on the neck already
       cur = nx;
     }
     const hp = (H.pitch || 0) * DEG, hd = [Math.cos(hp) * Math.cos(yawF), Math.sin(hp), Math.cos(hp) * Math.sin(yawF)];
@@ -282,11 +282,6 @@ CH.buildRig = function (body) {
           }
         }
         if (L.muscle) cap(bs[0], add(mix3(hz, knee, .08), mul(pole, -L.r[0] * .25)), add(mix3(hz, knee, .6), mul(pole, -L.r[1] * .3)), L.r[0] * L.muscle, L.r[1] * 1.05, { asp: .8, u: n0, part: part(), reg: 4, s: sS, tA: 0, tB: .3, flex: 1.4, limb: idx, fur: L.fur ?? .8 });
-        // A built animal shows its muscles. mass: the shoulder or haunch, a slab strung from the top of the trunk down to the upper leg,
-        // which stretches and slides as the leg swings (two bones: trunk and leg). calf: the swell of the forearm or lower thigh below the joint.
-        if (L.mass) { const top = add(add(sp, mul(up, rH * (L.massUp ?? (fore ? .5 : .28)))), add(mul(zs, L.hipW * rW * .8), mul(fw, (fore ? -1 : 1) * rW * .2)));
-          cap(ab, top, mix3(hz, knee, .25), L.r[0] * L.mass * .7, L.r[0] * L.mass, { b2: bs[0], asp: .55, u: zs, part: part(), reg: 0, s: sS, flex: 1.2, limb: idx, fine: 1 }); }
-        if (L.calf) cap(bs[1], add(mix3(knee, ankle, .1), mul(pole, -L.r[1] * .22)), mix3(knee, ankle, .55), L.r[1] * L.calf, L.r[2] * 1.02, { asp: .85, u: n0, part: part(), reg: 4, s: sS, tA: .3, tB: .5, flex: 1, limb: idx, fur: (L.fur ?? .8) * .7, fine: 1 });
         const lim = { kind: 'leg', side, spec: L, attach: ab, hip: hz, bones: bs, home: ball, rad, pole, lens: [lA, lB, l3, l4], a, station: stations.indexOf(st), hipY: hz[1], ankleY: ankle[1], d0: Math.atan2(dot(sub(hz, ball), rad), hz[1] - ball[1]) };
         limbs.push(lim); st.legs.push(idx);
       } else if (L.kind === 'arm') {

@@ -214,3 +214,54 @@ CH.lab = function (rig, M, geo) {
   mo.alive = keep; M.pose(0, 0);
   return out;
 };
+
+// ── Coat coherence: does the head wear the same coat as the body? Works on any creature, because it reads only two flat pictures:
+// the paint, and for each pixel its body coordinate s (0 at the nose, growing toward the tail), region, up-ness and fur length.
+// The animal is cut into zones from the trunk forward (trunk, chest, neck, back of the head, face) and each zone is measured:
+//   marks: how much of it is covered by the coat's second tone, and how far apart the marks are (run lengths across them)
+//   ground: the colour between the marks
+//   fur: its length
+// Neighbouring zones must not differ by more than a coat does on a real animal. A face may carry finer marks and shorter fur
+// than the neck, but by a step, not a jump.
+CH.coatCheck = function (paint, ident, W, H, o) {
+  const zdef = [['face', 0, o.sHead * .5], ['back of head', o.sHead * .5, o.sHead], ['neck', o.sHead, o.sNeck], ['chest', o.sNeck, o.sNeck + o.sTorso * .28], ['trunk', o.sNeck + o.sTorso * .28, o.sNeck + o.sTorso * .62]].filter(z => z[2] - z[1] > .012);
+  const zone = new Int8Array(W * H).fill(-1), lum = new Float32Array(W * H), upn = new Float32Array(W * H), toLin = v => Math.pow(v / 255, 2.2);
+  for (let i = 0; i < W * H; i++) { const k = i * 4; if (paint[k] > 250 && paint[k + 1] < 6 && paint[k + 2] > 250) continue;   // background
+    const s = ident[k] / 255 / 1.6, g8 = ident[k + 1] / 255 * 8, reg = Math.floor(g8 + 1e-3), dv = (g8 - reg) * 2 - 1; if (reg > 2 || dv < -.3) continue;   // trunk, neck and head only; not the underside
+    for (let z = 0; z < zdef.length; z++) if (s >= zdef[z][1] && s < zdef[z][2]) { zone[i] = z; break; }
+    upn[i] = dv; lum[i] = .2126 * toLin(paint[k]) + .7152 * toLin(paint[k + 1]) + .0722 * toLin(paint[k + 2]); }
+  { // the grain of fur and scales flickers across any threshold: smooth it away first (a 5 by 5 box, zone pixels only)
+    const src = lum.slice(), R2 = 2; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (zone[i] < 0) continue; let a = 0, n = 0; for (let dy = -R2; dy <= R2; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -R2; dx <= R2; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const q = yy * W + xx; if (zone[q] >= 0) { a += src[q]; n++; } } } lum[i] = a / n; } }
+  // two tones: split the lightness of everything measured into two groups (the smaller one over the trunk is "the marks")
+  const all = []; for (let i = 0; i < W * H; i += 3) if (zone[i] >= 0) all.push(Math.cbrt(lum[i])); if (all.length < 200) return { zones: [], problems: [], note: 'too little of the animal in view to measure' };
+  let c0 = Math.min(...all), c1 = Math.max(...all); for (let it = 0; it < 12; it++) { let s0 = 0, n0 = 0, s1 = 0, n1 = 0; const mid = (c0 + c1) / 2; for (const v of all) if (v < mid) { s0 += v; n0++; } else { s1 += v; n1++; } if (n0) c0 = s0 / n0; if (n1) c1 = s1 / n1; }
+  const mid = (c0 + c1) / 2, twoTone = c1 - c0 > .16; let dk = 0, tn = 0; const tz = zdef.length - 1; for (let i = 0; i < W * H; i++) if (zone[i] >= Math.max(0, tz - 1)) { tn++; if (Math.cbrt(lum[i]) < mid) dk++; }
+  const marksDark = dk < tn / 2, isMark = i => twoTone && (Math.cbrt(lum[i]) < mid) === marksDark;
+  const med = a => { if (!a.length) return null; a.sort((x, y) => x - y); return a[a.length >> 1]; };
+  // Runs of mark and ground are followed along rows and columns across the whole animal, not zone by zone (a zone holds only a stripe
+  // or two, and cutting runs at its edges would bias them short). Each complete mark with the gap after it counts for the zone its middle is in.
+  const valid = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) { const k = i * 4; if (paint[k] > 250 && paint[k + 1] < 6 && paint[k + 2] > 250) continue; const g8 = ident[k + 1] / 255 * 8, reg = Math.floor(g8 + 1e-3), dv = (g8 - reg) * 2 - 1; if (reg <= 2 && dv >= -.08 && zone[i] >= 0) valid[i] = 1; }   // flank and back only: lower down the marks fade into the belly
+  const runs = zdef.map(() => [[], []]);   // per zone, per direction: [mark + gap, mark]
+  if (twoTone) for (let dir = 0; dir < 2; dir++) { const A = dir ? W : H, B = dir ? H : W; for (let a = 0; a < A; a += 2) { let cur = -1, len = 0, hist = [];   // hist: completed runs since the last break [isMark, start, len]
+    for (let b = 0; b <= B; b++) { const i = b < B ? (dir ? b * W + a : a * W + b) : -1, ok = i >= 0 && valid[i];
+      if (!ok) { cur = -1; len = 0; hist = []; continue; } const mk = isMark(i) ? 1 : 0; if (mk === cur) { len++; continue; }
+      if (cur >= 0) { hist.push([cur, b - len, len]); const n = hist.length; if (n >= 4 && hist[n - 1][0] === 0 && hist[n - 2][0] === 1) { const m = hist[n - 2], g = hist[n - 1], midB = m[1] + (m[2] >> 1), z = zone[dir ? midB * W + a : a * W + midB]; if (z >= 0 && m[2] >= 3 && g[2] >= 3) runs[z][dir].push([m[2] + g[2], m[2]]); } }
+      cur = mk; len = 1; } } }
+  const zones = zdef.map(([name], z) => { let n = 0, nm = 0, fur = 0, x0 = W, x1 = 0, y0 = H, y1 = 0; const gs = [];
+    for (let i = 0; i < W * H; i++) if (zone[i] === z) { n++; const k = i * 4, px = i % W, py = (i / W) | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; fur += ident[k + 2] / 255 * 2; if (isMark(i)) nm++; else if (upn[i] > .15) gs.push([lum[i], toLin(paint[k]), toLin(paint[k + 1]), toLin(paint[k + 2])]); }   // ground colour from the back and upper flank, where a coat is one tone
+    // the middle half by lightness, so a pale ear or a white brow patch does not pass for a change of coat
+    gs.sort((a, b) => a[0] - b[0]); const g = [0, 0, 0]; let gn = 0; for (let q = gs.length >> 2; q < gs.length - (gs.length >> 2); q++) { g[0] += gs[q][1]; g[1] += gs[q][2]; g[2] += gs[q][3]; gn++; }
+    let sp = null, mw = null; for (let dir = 0; dir < 2; dir++) { const r = runs[z][dir]; if (r.length < 10) continue; const p = med(r.map(x => x[0])); if (sp == null || p < sp) { sp = p; mw = med(r.map(x => x[1])); } }
+    if (sp != null && sp > .45 * Math.min(x1 - x0, y1 - y0)) sp = mw = null;   // the zone is too small to show a whole mark and gap: no reading rather than a wrong one
+    return { name, n, cover: n ? nm / n : 0, spacing: sp == null ? null : sp * o.upp * o.scale, mark: mw == null ? null : mw * o.upp * o.scale, ground: gn ? g.map(v => v / gn) : null, fur: n ? fur / n * o.furLen * o.scale : 0 }; }).filter(z => z.n > 150);
+  // Compare neighbours. A difference the design asked for is not a fault: a mane, a head given its own colour, a skin split into
+  // two surfaces. Those are reported as notes. Marks are only compared on an animal whose coat has a pattern.
+  const problems = [], notes = [], lab = c => { const f = v => Math.cbrt(Math.max(v, 1e-5)), Y = .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; return [116 * f(Y) - 16, 500 * (f((.4124 * c[0] + .3576 * c[1] + .1805 * c[2]) / .9505) - f(Y)), 200 * (f(Y) - f((.0193 * c[0] + .1192 * c[1] + .9505 * c[2]) / 1.089))]; }, cm = v => (v * 100).toFixed(v < .1 ? 1 : 0) + ' cm', pc = v => (v * 100).toFixed(0) + '%';
+  for (let i = 0; i + 1 < zones.length; i++) { const a = zones[i], b = zones[i + 1], face = a.name === 'face', onHead = /head|face/.test(a.name), meant = o.split || (onHead && o.headColour), say = t => (meant ? notes : problems).push(t);
+    if (o.patterned && twoTone) {
+      if (a.spacing && b.spacing) { const r = Math.max(a.spacing, b.spacing) / Math.min(a.spacing, b.spacing); if (r > (face ? 2.3 : 1.9)) say(`Marks are ${cm(a.spacing)} apart on the ${a.name} and ${cm(b.spacing)} on the ${b.name}: ${r.toFixed(1)} times between neighbours. They should change by a step, not a leap.`); }
+      if (!face) { if (Math.abs(a.cover - b.cover) > .22) say(`Marks cover ${pc(a.cover)} of the ${a.name} but ${pc(b.cover)} of the ${b.name}.`); else if ((a.cover < .015) !== (b.cover < .015) && Math.max(a.cover, b.cover) > .08) say(`The ${a.cover < .015 ? a.name : b.name} carries none of the marks that the ${a.cover < .015 ? b.name : a.name} does.`); } }
+    if (a.ground && b.ground && !face) { const A = lab(a.ground), B = lab(b.ground), dE = Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); if (dE > 14) say(`The ground colour changes sharply between the ${a.name} and the ${b.name} (difference ${dE.toFixed(0)}; under 14 reads as one coat).`); }
+    if (o.furLen > 0 && Math.max(a.fur, b.fur) > .004) { const r = (Math.max(a.fur, b.fur) + .002) / (Math.min(a.fur, b.fur) + .002); if (r > (face ? 3 : 2)) (o.mane || o.furGiven || meant ? notes : problems).push(`Fur is ${cm(a.fur)} long on the ${a.name} and ${cm(b.fur)} on the ${b.name}: ${r.toFixed(1)} times, which shows as a collar.`); } }
+  return { zones, problems, notes, twoTone: twoTone && !!o.patterned };
+};

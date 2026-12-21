@@ -91,7 +91,7 @@ The cats (tiger, lion, leopard, jaguar, cheetah, panther, cat) no longer have a 
 - **Modelled with the mouth open.** The rest pose has the jaw 26 degrees down, so the mesh has a real inside to the mouth. Shutting it is a turn the other way until the two lip planes meet; the two jaws then overlap and hide each other. Inside the mouth every vertex listens only to its own jaw's flesh, or the roof would be dragged across the gap when the jaw moves.
 - **Lips and lining** are painted from the two lip planes: a dark band along each edge, wet pink between them, darker toward the throat. No fur grows there.
 - **Teeth and tongue** are separate rigid pieces carried by the skull or the jaw: 3 incisors, a canine and 3 cheek teeth a side, above and below, as in a cat. Anything that has passed the opposite lip is clipped, so nothing shows through a closed mouth.
-- **Paint** follows the skull: white whisker pads, chin, cheeks and brow patches; dark arcs centred on the nose, which cross the forehead as fine bars and run down the cheeks as broader lines (striped cats only; spotted and plain cats keep their coat); rows of whisker spots; a trapezoid nose pad with a dark rim; pale ears with a dark edge.
+- **Paint** follows the skull but the coat is the body's own (see Coat coherence below): white whisker pads, chin, cheeks and brow patches; the body's stripes, bent round the nose, kept off the bridge, the eyes and the muzzle; rows of whisker spots; a trapezoid nose pad with a dark rim; pale ears with a dark edge.
 - **Whiskers** are strands of their own, riding on the head bone: one from every painted spot on the whisker pads (the same grid the paint uses, so each grows out of its spot), the rear ones longest, and a few over each eye. Each is a ribbon that turns to face the camera and tapers to its tip. It is never drawn thinner than about a pixel; where it would be, it fades instead, so whiskers stay fine close up and do not turn to wire from far away.
 - **Motion.** `M.mouth(t)` gives the opening from 0 to 1: shut most of the time, a yawn every eleven seconds or so, a pant when running hard. The Motion tab has a Roar button and a slider that holds the mouth open.
 
@@ -117,9 +117,19 @@ Limits:
 - **Paint, in the shader:** anything flat. It is computed per pixel in the animal's own coordinates, so it is sharp at any zoom whatever the mesh: stripes, whisker spots, lips, the nose pad, the eye between its lids.
 - **A piece of its own, riding on a bone:** anything thin or hard that the mesh cannot hold: teeth, tongue, whiskers. Claws, quills, antennae and eyelashes would go the same way.
 
-### A built body
+## Coat coherence: does the head belong to the body?
 
-The tiger was a barrel in long fur. It now has a short coat (fur length 0.06, down from 0.13), a trunk shaped in five stations (haunch, flank, ribs, chest, shoulders) with a deep chest and a tucked waist, heavier limbs, and three muscle options on a leg: `muscle` (the back of the upper leg), `mass` (the shoulder or haunch, a slab strung from the top of the trunk to the upper leg, which stretches as the leg swings) and `calf` (the swell of the forearm). These are by eye, not measured. The other cats inherit them.
+A face built separately can end up looking stuck on: its own stripes, its own fur length, a seam where the two meet. Two things guard against that.
+
+**One coat.** The face has no stripe generator of its own. On the neck and head the body's stripe coordinate is measured from the tip of the nose instead of along the spine, so the same bands that ring the neck bend round the face, and they pack closer as they near it. Far from the nose the two measures agree, so there is nothing to join. What the skull adds is only where marks may not go (the bridge of the nose, round the eyes, the muzzle) and the white, the whisker spots and the nose. Fur shortens in steps from the neck over the back of the skull to the muzzle.
+
+**A check that measures it, for any creature.** `R.coherence()` renders two flat pictures from the side, one of the paint and one saying for every pixel where on the body it lies (body coordinate, region, up-ness, fur length), and `CH.coatCheck` reads them back. It knows nothing about tigers or skulls. The animal is cut into zones by body coordinate: trunk, chest, neck, back of the head, face. For each zone it measures how much is covered by marks, how far apart they are, the ground colour between them, and the fur length. Neighbouring zones may differ by a step but not a leap: mark spacing by at most 1.9 times (2.3 onto the face), mark cover by 22 points, ground colour by a difference of 14, fur by 2 times (3 onto the face). A difference the design asked for is listed as a note, not a fault: a mane, a head given its own colour, a skin split into two surfaces, fur set per part.
+
+- In the app it is a row in the Lab tab for whatever creature is on screen.
+- `node test/coherence.js [names]` runs it over the bestiary and prints the profile, for example for the tiger: marks every 10, 15, 15, 19 cm from the back of the head to the trunk, fur 0.6, 1.3, 2.2, 2.4, 2.5 cm from face to trunk.
+- Across the 32 built-in creatures it passes 26. Flagged: giraffe (the head is mostly dark patch), raptor, centipede, chameleon, frog and turtle. Some of those are real breaks in the old heads; some are things the check cannot know are meant, such as a turtle's shell against its skin. The cat, a scaled tiger, is one point over the limit on mark cover between the back of the head and the neck.
+- It is not yet wired into Ask Claude's correction round.
+- Limits: it sees one side, in one pose; spacing is not reported where a zone is too small to show a whole mark and gap; the thresholds are judgment, not measured from animals.
 
 ## Motion lab
 

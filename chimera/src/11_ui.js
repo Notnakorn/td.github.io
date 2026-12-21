@@ -57,7 +57,12 @@ CH.startApp = function (saved) {
     busy(''); try { localStorage.setItem('chimera.spec', JSON.stringify(S.spec)); } catch (e) { }
     paint(); if (moved || !S.lab) { clearTimeout(labTimer); labTimer = setTimeout(runLab, 80); }
   }
-  function runLab() { if (!S.rig) return; try { S.lab = CH.lab(S.rig, S.M, S.geo); } catch (e) { console.error(e); S.lab = null; } paintLab(); }
+  function runLab() { if (!S.rig) return; try { S.lab = CH.lab(S.rig, S.M, S.geo); } catch (e) { console.error(e); S.lab = null; }
+    // and one check that is about looks, not motion: does the head wear the same coat as the body?
+    try { const C = S.lab && R.coherence && R.coherence({ phase: S.phase, time: S.time, face: S.M.face ? S.M.face(S.time, 0) : null, redraw: 1 });
+      if (C && C.zones.length > 1) { const z = C.zones.slice().reverse(), cmf = v => (v * 100).toFixed(v < .1 ? 1 : 0), sp = z.filter(q => q.spacing).map(q => cmf(q.spacing)).join(' > '), fur = z.map(q => cmf(q.fur)).join(' > ');
+        S.lab.rows.push({ k: 'coat, trunk to face', note: C.problems[0] || (C.notes[0] ? 'by design: ' + C.notes[0] : 'marks, ground colour and fur change by steps'), v: (sp ? 'marks every ' + sp + ' cm' : 'no marks to compare') + (S.g.skin.furLen > 0 ? '; fur ' + fur + ' cm' : ''), exp: 'steps, not jumps', ok: C.problems.length ? 'warn' : 'ok' }); } } catch (e) { console.error(e); }
+    paintLab(); }
 
   // ── summon from words
   function mergeSpec(p) {

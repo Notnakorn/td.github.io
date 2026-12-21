@@ -473,32 +473,32 @@ CH.buildRig = function (body) {
   // the skull to the tip of the nose, y up, z out to the side. The upper skull rides on the head bone; the lower jaw has a bone of
   // its own, hinged where a real jaw is, and the head is modelled with the mouth open so that it has an inside to show.
   function buildSkull(K, hI, hb, nk, E, hd, up, side, H) {
-    const L = H.len, Pt = (x, y, z) => add(add(madd(E, hd, x * L), mul(up, y * L)), mul(side, z * L)), fur = H.fur ?? .5, sx = x => sHead(clamp(x, 0, 1) * L / (L + (H.snout ? H.snout.len : 0)));
+    const L = H.len, Pt = (x, y, z) => add(add(madd(E, hd, x * L), mul(up, y * L)), mul(side, z * L)), fur = H.fur ?? 1,   /* each part of the face scales this: the coat shortens steadily from the neck to the nose */ sx = x => sHead(clamp(x, 0, 1) * L / (L + (H.snout ? H.snout.len : 0)));
     const O = (x, o) => Object.assign({ reg: 2, fur, s: sx(x), part: part(), fine: 1 }, o || {});   // fine: the small shapes of a face do not get to set the mesh density of the whole animal
     const c = K.cran, ck = K.cheek, bg = K.bridge, bw = K.brow, mz = K.muzzle, pd = K.pad, ns = K.nose, hg = K.hinge, sm = K.seam, jw = K.jaw;
-    cap(hb, Pt(c.x0, c.y, 0), Pt(c.x1, c.y + .012, 0), c.r * L, c.r * L * .96, O(c.x0, { asp: c.asp ?? .92 }));                      // braincase
+    cap(hb, Pt(c.x0, c.y, 0), Pt(c.x1, c.y + .012, 0), c.r * L, c.r * L * .96, O(c.x0, { asp: c.asp ?? .92, fur: fur * .5 }));                      // braincase
     for (const sd of [-1, 1]) {
-      cap(hb, Pt(ck.xb, ck.y, sd * ck.zb), Pt(ck.xf, ck.y - .012, sd * ck.zf), ck.r * L, ck.r * L * .8, O(ck.xb, { asp: 1.1 }));    // cheekbone: the widest part of the face
-      if (bw) cap(hb, Pt(bw.x - .06, bw.y + .02, sd * (bw.z - .05)), Pt(bw.x + .04, bw.y - .012, sd * (bw.z + .06)), bw.r * L, bw.r * L * .8, O(bw.x));   // brow over the eye
-      if (pd) { const q = Pt(pd.x, pd.y, sd * pd.z); cap(hb, q, q, pd.r * L, pd.r * L, O(pd.x, { fur: fur * .6 })); }                  // whisker pad, which carries the upper lip
+      cap(hb, Pt(ck.xb, ck.y, sd * ck.zb), Pt(ck.xf, ck.y - .012, sd * ck.zf), ck.r * L, ck.r * L * .8, O(ck.xb, { asp: 1.1, fur: fur * .46 }));    // cheekbone: the widest part of the face
+      if (bw) cap(hb, Pt(bw.x - .06, bw.y + .02, sd * (bw.z - .05)), Pt(bw.x + .04, bw.y - .012, sd * (bw.z + .06)), bw.r * L, bw.r * L * .8, O(bw.x, { fur: fur * .32 }));   // brow over the eye
+      if (pd) { const q = Pt(pd.x, pd.y, sd * pd.z); cap(hb, q, q, pd.r * L, pd.r * L, O(pd.x, { fur: fur * .26 })); }                  // whisker pad, which carries the upper lip
     }
-    cap(hb, Pt(bg.x0, bg.y0, 0), Pt(bg.x1, bg.y1, 0), bg.r0 * L, bg.r1 * L, O(bg.x0, { asp: .8 }));                                   // forehead running down into the bridge of the nose
-    cap(hb, Pt(mz.x0, mz.y, 0), Pt(mz.x1, mz.y - .018, 0), mz.r0 * L, mz.r1 * L, O(mz.x0, { asp: mz.asp ?? .78, fur: fur * .6 }));   // upper jaw
+    cap(hb, Pt(bg.x0, bg.y0, 0), Pt(bg.x1, bg.y1, 0), bg.r0 * L, bg.r1 * L, O(bg.x0, { asp: .8, fur: fur * .32 }));                                   // forehead running down into the bridge of the nose
+    cap(hb, Pt(mz.x0, mz.y, 0), Pt(mz.x1, mz.y - .018, 0), mz.r0 * L, mz.r1 * L, O(mz.x0, { asp: mz.asp ?? .78, fur: fur * .24 }));   // upper jaw
     cap(hb, Pt(ns.x - ns.r * .55, ns.y + .012, 0), Pt(ns.x, ns.y, 0), ns.r * L, ns.r * L * .85, O(ns.x, { asp: .82, fur: 0 }));       // the nose itself, bare
     // the hinge, and the two planes the lips lie in: the upper one fixed to the skull, the lower one turning with the jaw
     const Jc = Pt(hg.x, hg.y, 0), S = Pt(sm.x, sm.y, 0), fA = norm(sub(S, Jc)), nA = norm(cross(side, fA)), th0 = (K.open ?? 26) * DEG, Ro = m3axis(side, -th0), fB = m3v(Ro, fA), nB = m3v(Ro, nA);
     const Pj = (x, y, z) => add(Jc, m3v(Ro, sub(Pt(x, y, z), Jc))), uj = m3v(Ro, up), yA = x => hg.y + (sm.y - hg.y) * (x - hg.x) / (sm.x - hg.x);
     cap(hb, Pt(hg.x + .22, yA(hg.x + .22) + .04, 0), Pt(mz.x1, yA(mz.x1) + .036, 0), mz.r0 * L * .9, mz.r1 * L * .9, O(mz.x0, { asp: .42, fur: 0 }));   // roof of the mouth
     const jb = bone('jaw' + hI, hb, Jc, Pj(jw.chin.x + .06, jw.chin.y, 0), 'jaw', { hI }); nk.jaw = jb;
-    cap(jb, Pj(jw.x0, jw.y0, 0), Pj(jw.x1, jw.y1, 0), jw.r0 * L, jw.r1 * L, O(jw.x0, { asp: jw.asp ?? .7, u: uj, fur: fur * .6 }));   // lower jaw
-    { const q = Pj(jw.chin.x, jw.chin.y, 0); cap(jb, q, q, jw.chin.r * L, jw.chin.r * L, O(jw.chin.x, { fur: fur * .6 })); }                // chin
+    cap(jb, Pj(jw.x0, jw.y0, 0), Pj(jw.x1, jw.y1, 0), jw.r0 * L, jw.r1 * L, O(jw.x0, { asp: jw.asp ?? .7, u: uj, fur: fur * .34 }));   // lower jaw
+    { const q = Pj(jw.chin.x, jw.chin.y, 0); cap(jb, q, q, jw.chin.r * L, jw.chin.r * L, O(jw.chin.x, { fur: fur * .3 })); }                // chin
     for (const sd of [-1, 1]) {
-      cap(jb, Pj(hg.x + .03, hg.y - .01, sd * hg.z), Pj(jw.x0 + .16, jw.y0 + .01, sd * jw.r0 * .78), jw.ramus * L, jw.ramus * L * .9, O(jw.x0));   // the jaw's rising branch
-      cap(hb, Pt(ck.xb + .1, ck.y - .03, sd * ck.zb * .94), Pj(jw.x0 + .06, jw.y0 - .015, sd * jw.r0 * .87), ck.r * L * 1.1, ck.r * L * .95, O(ck.xb, { b2: jb }));   // the chewing muscle, from cheekbone to jaw: it stretches as the mouth opens
+      cap(jb, Pj(hg.x + .03, hg.y - .01, sd * hg.z), Pj(jw.x0 + .16, jw.y0 + .01, sd * jw.r0 * .78), jw.ramus * L, jw.ramus * L * .9, O(jw.x0, { fur: fur * .6 }));   // the jaw's rising branch
+      cap(hb, Pt(ck.xb + .1, ck.y - .03, sd * ck.zb * .94), Pj(jw.x0 + .06, jw.y0 - .015, sd * jw.r0 * .87), ck.r * L * .98, ck.r * L * .84, O(ck.xb, { b2: jb, fur: fur * .44 }));   // the chewing muscle, from cheekbone to jaw: it stretches as the mouth opens
       // lips: a roll of flesh along each edge of each jaw, so the two meet in a line instead of leaving the gap two round jaws would
       const ul = mz.lip, ll = jw.lip;
-      if (ul) cap(hb, Pt(ul.x0, yA(ul.x0) + ul.r * .82, sd * ul.z), Pt(ul.x1, yA(ul.x1) + ul.r * .82, sd * ul.z * .92), ul.r * L, ul.r * L, O(ul.x0, { fur: fur * .4 }));
-      if (ll) cap(jb, Pj(ll.x0, yA(ll.x0) - ll.r * .82, sd * ll.z), Pj(ll.x1, yA(ll.x1) - ll.r * .82, sd * ll.z * .9), ll.r * L, ll.r * L, O(ll.x0, { fur: fur * .4 }));
+      if (ul) cap(hb, Pt(ul.x0, yA(ul.x0) + ul.r * .82, sd * ul.z), Pt(ul.x1, yA(ul.x1) + ul.r * .82, sd * ul.z * .92), ul.r * L, ul.r * L, O(ul.x0, { fur: fur * .2 }));
+      if (ll) cap(jb, Pj(ll.x0, yA(ll.x0) - ll.r * .82, sd * ll.z), Pj(ll.x1, yA(ll.x1) - ll.r * .82, sd * ll.z * .9), ll.r * L, ll.r * L, O(ll.x0, { fur: fur * .2 }));
       spots.push({ c: Pt(ns.x + ns.r * .5, ns.y - ns.r * .12, sd * ns.r * .52), r: ns.r * L * .26 });
     }
     const F = { hI, hb, jb, L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
@@ -576,7 +576,7 @@ CH.buildRig = function (body) {
       const u = (i + .5) / nN, p = (lerp(p0, N.pitch, u) + (N.curve || 0) * Math.sin(TAU * u)) * DEG, y = yawF * Math.pow(u, .7);
       const d = [Math.cos(p) * Math.cos(y), Math.sin(p), Math.cos(p) * Math.sin(y)], nx = madd(cur, d, N.len / nN);
       pb = bone('neck' + hI + '_' + i, pb, cur, nx, 'neck', { u, hI }); nk.bones.push(pb);
-      cap(pb, cur, nx, prof(N.r, i / nN), prof(N.r, (i + 1) / nN), { asp: prof(N.asp ?? 1, u), part: pN, chain: chN, sA: sNeck(i / nN), sB: sNeck((i + 1) / nN), reg: 1, fur: N.fur ?? 1, mane: N.mane || 0 });
+      cap(pb, cur, nx, prof(N.r, i / nN), prof(N.r, (i + 1) / nN), { asp: prof(N.asp ?? 1, u), part: pN, chain: chN, sA: sNeck(i / nN), sB: sNeck((i + 1) / nN), reg: 1, fur: (N.fur ?? 1) * (H.skull && !H.none ? 1 - .28 * (i + .5) / nN : 1), mane: N.mane || 0 });   // toward a skull-built head the coat begins to shorten on the neck already
       cur = nx;
     }
     const hp = (H.pitch || 0) * DEG, hd = [Math.cos(hp) * Math.cos(yawF), Math.sin(hp), Math.cos(hp) * Math.sin(yawF)];
@@ -713,11 +713,6 @@ CH.buildRig = function (body) {
           }
         }
         if (L.muscle) cap(bs[0], add(mix3(hz, knee, .08), mul(pole, -L.r[0] * .25)), add(mix3(hz, knee, .6), mul(pole, -L.r[1] * .3)), L.r[0] * L.muscle, L.r[1] * 1.05, { asp: .8, u: n0, part: part(), reg: 4, s: sS, tA: 0, tB: .3, flex: 1.4, limb: idx, fur: L.fur ?? .8 });
-        // A built animal shows its muscles. mass: the shoulder or haunch, a slab strung from the top of the trunk down to the upper leg,
-        // which stretches and slides as the leg swings (two bones: trunk and leg). calf: the swell of the forearm or lower thigh below the joint.
-        if (L.mass) { const top = add(add(sp, mul(up, rH * (L.massUp ?? (fore ? .5 : .28)))), add(mul(zs, L.hipW * rW * .8), mul(fw, (fore ? -1 : 1) * rW * .2)));
-          cap(ab, top, mix3(hz, knee, .25), L.r[0] * L.mass * .7, L.r[0] * L.mass, { b2: bs[0], asp: .55, u: zs, part: part(), reg: 0, s: sS, flex: 1.2, limb: idx, fine: 1 }); }
-        if (L.calf) cap(bs[1], add(mix3(knee, ankle, .1), mul(pole, -L.r[1] * .22)), mix3(knee, ankle, .55), L.r[1] * L.calf, L.r[2] * 1.02, { asp: .85, u: n0, part: part(), reg: 4, s: sS, tA: .3, tB: .5, flex: 1, limb: idx, fur: (L.fur ?? .8) * .7, fine: 1 });
         const lim = { kind: 'leg', side, spec: L, attach: ab, hip: hz, bones: bs, home: ball, rad, pole, lens: [lA, lB, l3, l4], a, station: stations.indexOf(st), hipY: hz[1], ankleY: ankle[1], d0: Math.atan2(dot(sub(hz, ball), rad), hz[1] - ball[1]) };
         limbs.push(lim); st.legs.push(idx);
       } else if (L.kind === 'arm') {
@@ -1448,6 +1443,57 @@ CH.lab = function (rig, M, geo) {
   return out;
 };
 
+// ── Coat coherence: does the head wear the same coat as the body? Works on any creature, because it reads only two flat pictures:
+// the paint, and for each pixel its body coordinate s (0 at the nose, growing toward the tail), region, up-ness and fur length.
+// The animal is cut into zones from the trunk forward (trunk, chest, neck, back of the head, face) and each zone is measured:
+//   marks: how much of it is covered by the coat's second tone, and how far apart the marks are (run lengths across them)
+//   ground: the colour between the marks
+//   fur: its length
+// Neighbouring zones must not differ by more than a coat does on a real animal. A face may carry finer marks and shorter fur
+// than the neck, but by a step, not a jump.
+CH.coatCheck = function (paint, ident, W, H, o) {
+  const zdef = [['face', 0, o.sHead * .5], ['back of head', o.sHead * .5, o.sHead], ['neck', o.sHead, o.sNeck], ['chest', o.sNeck, o.sNeck + o.sTorso * .28], ['trunk', o.sNeck + o.sTorso * .28, o.sNeck + o.sTorso * .62]].filter(z => z[2] - z[1] > .012);
+  const zone = new Int8Array(W * H).fill(-1), lum = new Float32Array(W * H), upn = new Float32Array(W * H), toLin = v => Math.pow(v / 255, 2.2);
+  for (let i = 0; i < W * H; i++) { const k = i * 4; if (paint[k] > 250 && paint[k + 1] < 6 && paint[k + 2] > 250) continue;   // background
+    const s = ident[k] / 255 / 1.6, g8 = ident[k + 1] / 255 * 8, reg = Math.floor(g8 + 1e-3), dv = (g8 - reg) * 2 - 1; if (reg > 2 || dv < -.3) continue;   // trunk, neck and head only; not the underside
+    for (let z = 0; z < zdef.length; z++) if (s >= zdef[z][1] && s < zdef[z][2]) { zone[i] = z; break; }
+    upn[i] = dv; lum[i] = .2126 * toLin(paint[k]) + .7152 * toLin(paint[k + 1]) + .0722 * toLin(paint[k + 2]); }
+  { // the grain of fur and scales flickers across any threshold: smooth it away first (a 5 by 5 box, zone pixels only)
+    const src = lum.slice(), R2 = 2; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (zone[i] < 0) continue; let a = 0, n = 0; for (let dy = -R2; dy <= R2; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -R2; dx <= R2; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const q = yy * W + xx; if (zone[q] >= 0) { a += src[q]; n++; } } } lum[i] = a / n; } }
+  // two tones: split the lightness of everything measured into two groups (the smaller one over the trunk is "the marks")
+  const all = []; for (let i = 0; i < W * H; i += 3) if (zone[i] >= 0) all.push(Math.cbrt(lum[i])); if (all.length < 200) return { zones: [], problems: [], note: 'too little of the animal in view to measure' };
+  let c0 = Math.min(...all), c1 = Math.max(...all); for (let it = 0; it < 12; it++) { let s0 = 0, n0 = 0, s1 = 0, n1 = 0; const mid = (c0 + c1) / 2; for (const v of all) if (v < mid) { s0 += v; n0++; } else { s1 += v; n1++; } if (n0) c0 = s0 / n0; if (n1) c1 = s1 / n1; }
+  const mid = (c0 + c1) / 2, twoTone = c1 - c0 > .16; let dk = 0, tn = 0; const tz = zdef.length - 1; for (let i = 0; i < W * H; i++) if (zone[i] >= Math.max(0, tz - 1)) { tn++; if (Math.cbrt(lum[i]) < mid) dk++; }
+  const marksDark = dk < tn / 2, isMark = i => twoTone && (Math.cbrt(lum[i]) < mid) === marksDark;
+  const med = a => { if (!a.length) return null; a.sort((x, y) => x - y); return a[a.length >> 1]; };
+  // Runs of mark and ground are followed along rows and columns across the whole animal, not zone by zone (a zone holds only a stripe
+  // or two, and cutting runs at its edges would bias them short). Each complete mark with the gap after it counts for the zone its middle is in.
+  const valid = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) { const k = i * 4; if (paint[k] > 250 && paint[k + 1] < 6 && paint[k + 2] > 250) continue; const g8 = ident[k + 1] / 255 * 8, reg = Math.floor(g8 + 1e-3), dv = (g8 - reg) * 2 - 1; if (reg <= 2 && dv >= -.08 && zone[i] >= 0) valid[i] = 1; }   // flank and back only: lower down the marks fade into the belly
+  const runs = zdef.map(() => [[], []]);   // per zone, per direction: [mark + gap, mark]
+  if (twoTone) for (let dir = 0; dir < 2; dir++) { const A = dir ? W : H, B = dir ? H : W; for (let a = 0; a < A; a += 2) { let cur = -1, len = 0, hist = [];   // hist: completed runs since the last break [isMark, start, len]
+    for (let b = 0; b <= B; b++) { const i = b < B ? (dir ? b * W + a : a * W + b) : -1, ok = i >= 0 && valid[i];
+      if (!ok) { cur = -1; len = 0; hist = []; continue; } const mk = isMark(i) ? 1 : 0; if (mk === cur) { len++; continue; }
+      if (cur >= 0) { hist.push([cur, b - len, len]); const n = hist.length; if (n >= 4 && hist[n - 1][0] === 0 && hist[n - 2][0] === 1) { const m = hist[n - 2], g = hist[n - 1], midB = m[1] + (m[2] >> 1), z = zone[dir ? midB * W + a : a * W + midB]; if (z >= 0 && m[2] >= 3 && g[2] >= 3) runs[z][dir].push([m[2] + g[2], m[2]]); } }
+      cur = mk; len = 1; } } }
+  const zones = zdef.map(([name], z) => { let n = 0, nm = 0, fur = 0, x0 = W, x1 = 0, y0 = H, y1 = 0; const gs = [];
+    for (let i = 0; i < W * H; i++) if (zone[i] === z) { n++; const k = i * 4, px = i % W, py = (i / W) | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; fur += ident[k + 2] / 255 * 2; if (isMark(i)) nm++; else if (upn[i] > .15) gs.push([lum[i], toLin(paint[k]), toLin(paint[k + 1]), toLin(paint[k + 2])]); }   // ground colour from the back and upper flank, where a coat is one tone
+    // the middle half by lightness, so a pale ear or a white brow patch does not pass for a change of coat
+    gs.sort((a, b) => a[0] - b[0]); const g = [0, 0, 0]; let gn = 0; for (let q = gs.length >> 2; q < gs.length - (gs.length >> 2); q++) { g[0] += gs[q][1]; g[1] += gs[q][2]; g[2] += gs[q][3]; gn++; }
+    let sp = null, mw = null; for (let dir = 0; dir < 2; dir++) { const r = runs[z][dir]; if (r.length < 10) continue; const p = med(r.map(x => x[0])); if (sp == null || p < sp) { sp = p; mw = med(r.map(x => x[1])); } }
+    if (sp != null && sp > .45 * Math.min(x1 - x0, y1 - y0)) sp = mw = null;   // the zone is too small to show a whole mark and gap: no reading rather than a wrong one
+    return { name, n, cover: n ? nm / n : 0, spacing: sp == null ? null : sp * o.upp * o.scale, mark: mw == null ? null : mw * o.upp * o.scale, ground: gn ? g.map(v => v / gn) : null, fur: n ? fur / n * o.furLen * o.scale : 0 }; }).filter(z => z.n > 150);
+  // Compare neighbours. A difference the design asked for is not a fault: a mane, a head given its own colour, a skin split into
+  // two surfaces. Those are reported as notes. Marks are only compared on an animal whose coat has a pattern.
+  const problems = [], notes = [], lab = c => { const f = v => Math.cbrt(Math.max(v, 1e-5)), Y = .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; return [116 * f(Y) - 16, 500 * (f((.4124 * c[0] + .3576 * c[1] + .1805 * c[2]) / .9505) - f(Y)), 200 * (f(Y) - f((.0193 * c[0] + .1192 * c[1] + .9505 * c[2]) / 1.089))]; }, cm = v => (v * 100).toFixed(v < .1 ? 1 : 0) + ' cm', pc = v => (v * 100).toFixed(0) + '%';
+  for (let i = 0; i + 1 < zones.length; i++) { const a = zones[i], b = zones[i + 1], face = a.name === 'face', onHead = /head|face/.test(a.name), meant = o.split || (onHead && o.headColour), say = t => (meant ? notes : problems).push(t);
+    if (o.patterned && twoTone) {
+      if (a.spacing && b.spacing) { const r = Math.max(a.spacing, b.spacing) / Math.min(a.spacing, b.spacing); if (r > (face ? 2.3 : 1.9)) say(`Marks are ${cm(a.spacing)} apart on the ${a.name} and ${cm(b.spacing)} on the ${b.name}: ${r.toFixed(1)} times between neighbours. They should change by a step, not a leap.`); }
+      if (!face) { if (Math.abs(a.cover - b.cover) > .22) say(`Marks cover ${pc(a.cover)} of the ${a.name} but ${pc(b.cover)} of the ${b.name}.`); else if ((a.cover < .015) !== (b.cover < .015) && Math.max(a.cover, b.cover) > .08) say(`The ${a.cover < .015 ? a.name : b.name} carries none of the marks that the ${a.cover < .015 ? b.name : a.name} does.`); } }
+    if (a.ground && b.ground && !face) { const A = lab(a.ground), B = lab(b.ground), dE = Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); if (dE > 14) say(`The ground colour changes sharply between the ${a.name} and the ${b.name} (difference ${dE.toFixed(0)}; under 14 reads as one coat).`); }
+    if (o.furLen > 0 && Math.max(a.fur, b.fur) > .004) { const r = (Math.max(a.fur, b.fur) + .002) / (Math.min(a.fur, b.fur) + .002); if (r > (face ? 3 : 2)) (o.mane || o.furGiven || meant ? notes : problems).push(`Fur is ${cm(a.fur)} long on the ${a.name} and ${cm(b.fur)} on the ${b.name}: ${r.toFixed(1)} times, which shows as a collar.`); } }
+  return { zones, problems, notes, twoTone: twoTone && !!o.patterned };
+};
+
 // ───────────────────────── bestiary: body plans, skins, motions ─────────────────────────
 const clone = o => JSON.parse(JSON.stringify(o));
 const merge = (a, b) => { if (b == null) return a; if (Array.isArray(b) || typeof b !== 'object' || a == null || typeof a !== 'object' || Array.isArray(a)) return clone(b); const o = Object.assign({}, a); for (const k in b) o[k] = b[k] === null ? undefined : merge(a[k], b[k]); return o; };
@@ -2015,17 +2061,13 @@ Object.assign(BASES.wolf.body.head.eye, { look: 1.04, tilt: 28, side: .52, fwd: 
 // upper canine 56 mm; a tiger-like skull in PMC3189913 gives the lower jaw 0.64 of the skull's length and the lower canine 0.72 of
 // the upper. From front-on photographs of tigers (AFHQ samples): eye centres 0.40 of the face width apart, each eye 0.12 of it
 // wide, nose pad 0.24, the white muzzle 0.49, and the eye line 0.42 of the way from the crown to the chin.
-BASES.tiger.body.neck.r = [.142, .104];
-// A tiger is muscle under a short coat: deep chest, tucked waist, heavy forelimbs and haunches. The earlier body was a barrel in long fur.
-Object.assign(BASES.tiger.body.torso, { r: [.136, .138, .152, .17, .158], asp: [1.1, 1.05, 1.14, 1.3, 1.24] });   // haunch, flank, ribs, chest, shoulders
-Object.assign(BASES.tiger.body.limbs[0], { r: [.13, .074, .049, .052, .045], aspT: .7, muscle: 1.05, mass: 1.02, calf: 1.12 }); Object.assign(BASES.tiger.body.limbs[1], { r: [.118, .075, .052, .055, .046], aspT: .74, muscle: 1.0, mass: 1.08, calf: 1.14 });
-Object.assign(BASES.tiger.skin, { furLen: .06, gloss: .52 });
-BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8, fur: .3,
-  skull: { cran: { x0: .2, x1: .46, y: .068, r: .25, asp: .87 }, cheek: { xb: .3, xf: .65, y: -.03, zb: .285, zf: .225, r: .094 },
-    bridge: { x0: .46, y0: .15, x1: .9, y1: .045, r0: .115, r1: .078 }, brow: { x: .58, y: .172, z: .16, r: .05 },
-    muzzle: { x0: .62, x1: .88, y: -.05, r0: .135, r1: .12, asp: .82, lip: { x0: .66, x1: .87, z: .12, r: .046 } }, pad: { x: .865, y: -.085, z: .08, r: .081 }, nose: { x: .955, y: .0, r: .062 },
+BASES.tiger.body.neck.r = [.145, .1];
+BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8,
+  skull: { cran: { x0: .2, x1: .46, y: .058, r: .262, asp: .8 }, cheek: { xb: .3, xf: .65, y: -.005, zb: .29, zf: .228, r: .082 },
+    bridge: { x0: .46, y0: .15, x1: .9, y1: .045, r0: .105, r1: .076 }, brow: { x: .58, y: .172, z: .165, r: .054 },
+    muzzle: { x0: .62, x1: .88, y: -.05, r0: .135, r1: .12, asp: .82, lip: { x0: .66, x1: .87, z: .12, r: .046 } }, pad: { x: .865, y: -.085, z: .078, r: .075 }, nose: { x: .955, y: .0, r: .062 },
     hinge: { x: .235, y: -.14, z: .21 }, seam: { x: .905, y: -.18 }, corner: .66, eyeX: .64,
-    jaw: { x0: .31, y0: -.215, x1: .8, y1: -.236, r0: .13, r1: .112, asp: .6, chin: { x: .815, y: -.248, r: .08 }, ramus: .085, lip: { x0: .66, x1: .85, z: .108, r: .042 } }, open: 26, gape: 62,
+    jaw: { x0: .31, y0: -.215, x1: .8, y1: -.236, r0: .122, r1: .11, asp: .62, chin: { x: .815, y: -.246, r: .072 }, ramus: .074, lip: { x0: .66, x1: .85, z: .108, r: .042 } }, open: 26, gape: 62,
     // teeth: [distance along the jaw, half-spacing, height, radius]; a cat has 3 incisors, 1 canine and 3 or 4 cheek teeth a side
     teeth: { upper: { incisors: [[.895, .014, .034, .012], [.89, .04, .036, .012], [.878, .064, .044, .014]], canine: [.83, .112, .147, .033], cheek: [[.72, .135, .044, .03], [.655, .15, .056, .04], [.6, .158, .046, .03]] },
       lower: { incisors: [[.875, .012, .028, .01], [.87, .034, .03, .01], [.86, .055, .034, .011]], canine: [.862, .088, .106, .028], cheek: [[.735, .118, .036, .026], [.675, .13, .046, .034], [.615, .138, .05, .036]] },
@@ -2596,6 +2638,7 @@ void main() {
   vec3 q = vR / uGirth; float ax = s * uBodyN + t * uLimbN;
   // ── debug views
 #ifndef FUR
+  if (uDebug == 8) { o = vec4(clamp(s * 1.6, 0., 1.), (clamp(floor(reg + .5), 0., 7.) + clamp(dv * .5 + .5, 0., .96)) / 8., clamp(furL * .5, 0., 1.), 1.); return; }   // for the coat check: body coordinate, region and up-ness, fur
   if (uDebug == 2) { float ar = length(cross(dFdx(vR), dFdy(vR))), aw = length(cross(dFdx(W), dFdy(W))); float e = log2(max(aw, 1e-12) / max(ar, 1e-12)); o = vec4(tone(heat(.5 + e * .9) * (.35 + .65 * max(dot(N, uSun), 0.) + .25)), 1.); return; }
   if (uDebug == 3) { vec3 c = vec3(.92, .3, .22) * vWg.x + vec3(.2, .62, .9) * vWg.y + vec3(.95, .78, .2) * vWg.z + vec3(.35, .8, .45) * vWg.w; o = vec4(tone(c * (.4 + .7 * max(dot(N, uSun), 0.))), 1.); return; }
   if (uDebug == 4) { vec3 c = .5 + .5 * cos(6.2832 * (ax * .25 + vec3(0., .33, .67))); c = mix(c, vec3(1.), .35 * step(.5, fract(ax * 2.))); c *= .55 + .45 * smoothstep(-.6, .6, dv); o = vec4(tone(c * (.4 + .7 * max(dot(N, uSun), 0.))), 1.); return; }
@@ -2604,7 +2647,12 @@ void main() {
     o = vec4(tone(mix(vec3(.12, .13, .15), vec3(.93, .9, .84), ck) * (.35 + .75 * max(dot(N, uSun), 0.))), 1.); return; }
 #endif
   // ── colour: large pattern lives in body coordinates and stretches with the skin, as on a real animal
-  float m2, m = pattern(q, ax, dv, m2);
+  // One coat for body and head. On the neck and head the stripe coordinate is measured from the tip of the nose instead of along the
+  // spine, so the very bands that ring the neck bend round the face, and they pack closer as they near it. Far from the nose the two
+  // measures agree, so there is no join to hide.
+  float axP = ax;
+  if (uFaceK.y > 0. && reg > .5 && reg < 2.5) { float rh = length(vR - uNoseP.xyz), r1 = uFaceK.y * .6; axP = mix(ax, (rh - 3. * r1 * exp(-rh / r1)) / uGirth, smoothstep(-1.5, -.2, dot(vR - uFaceO, uFaceX) / uFaceK.y)); }
+  float m2, m = pattern(q, axP, dv, m2);
   float limb = smoothstep(.03, .14, t);
   m *= mix(1., limb, uLimbOnly);
   if (uTailRings > 0. && reg > 2.5 && reg < 3.5) { float fr = fract(s * uBodyN * 1.1); m = max(m, smoothstep(.42, .5, fr) - smoothstep(.92, 1., fr)); }
@@ -2616,14 +2664,15 @@ void main() {
   if (uPat == 3) col = mix(col, uC2.rgb * 1.6 + base * .3, m2 * (1. - m) * .5);
   if (uPat == 4) col *= 1. - m2 * m;
   if (uPat == 10) col = mix(col, uC1.rgb * .9, m2);
-  col = mix(col, uC1.rgb, cs * (1. - front * .6));
+  col = mix(col, uC1.rgb, cs * (1. - front * .6)); vec3 plainC = mix(base, uC1.rgb, cs * (1. - front * .6));   // the same coat without its marks
   if (uCh.a > 0.) col = mix(col, uCh.rgb, 1. - smoothstep(uSH - .01, uSH + .02, s + (vnoise(q * 4.) - .5) * .02));
   if (uCt.a > 0.) col = mix(col, uCt.rgb, smoothstep(uST - .01, uST + .02, s) * step(2.5, reg) * step(reg, 3.5));
   if (uCb.a > 0.) col = mix(col, uCb.rgb, (1. - smoothstep(.22, .45, furL)) * (1. - vMisc.x));
   float pts = max(limb * smoothstep(.42, .7, t) * step(3.5, reg) * step(reg, 5.5), smoothstep(1.5, 2.4, furL));
   col = mix(col, uC2.rgb, uPoints * pts);
-  // ── the face. A cat's markings follow its skull: white on the whisker pads, chin, lower cheeks and over the eyes; dark arcs centred
-  // on the nose, which cross the forehead as bars and run down the cheeks; a row of spots where each whisker grows; a bare nose.
+  // ── the face. It wears the animal's own coat: the stripes above are the body's, bent round the nose. What the skull adds is where
+  // they may not go (the bridge of the nose, round the eyes, the muzzle), white on the whisker pads, chin, cheeks and over the eyes,
+  // a row of spots where each whisker grows, and a bare nose.
   float bare = 0.;
   if (uFaceK.y > 0. && reg > 1.5 && reg < 2.5) {
     vec3 fp = (vR - uFaceO) / uFaceK.y; float fx = dot(fp, uFaceX), fy = dot(fp, uFaceY), az = abs(dot(fp, uMthZ)), n1 = vnoise(fp * 9.), n2 = vnoise(fp * 23. + 5.);
@@ -2634,14 +2683,12 @@ void main() {
     float wChk = max(smoothstep(-.03, -.14, fy + (n1 - .5) * .06), .8 * smoothstep(.04, -.07, fy + (n1 - .5) * .08) * smoothstep(.12, .2, az)) * (1. - smoothstep(.74, .86, fx)) * smoothstep(.12, .3, fx);   // under the jaw line, and the cheeks below the eyes
     vec3 db = (pf - (e + vec3(-.01, .06, .0))) / vec3(1.3, .75, 1.5); float wBrow = 1. - smoothstep(.028, .055, length(db) + (n2 - .5) * .025), wTear = 1. - smoothstep(.025, .055, length(pf - (e + vec3(.035, -.065, -.02))));
     float white = max(max(wPad, wJaw), max(wChk, max(wBrow * .8, wTear * .7)));
-    vec3 fc = mix(mix(col, uC0.rgb, uFaceE.w) * (1. - .22 * smoothstep(.5, .9, fx) * (1. - smoothstep(.05, .14, az))), uC1.rgb, white);   // a spotted or plain cat keeps its coat on the head; a striped one gets its own face marks
-    // arcs centred on the tip of the nose: fine bars across the forehead from the brow upward, broader lines down the cheeks, nothing
-    // on the bridge of the nose or the muzzle
-    float rho = length(vec3(fx - .95, (fy + .05) * 1.05, az * .9)) + (n1 - .5) * .1, ang = atan(az, fy + .05);
-    float fq = mix(15., 24., smoothstep(.2, .1, az)), bd = abs(fract(rho * fq) - .5) * 2., st = 1. - smoothstep(.24, .46, bd + (n2 - .5) * .34);
-    st *= smoothstep(.2, .36, vnoise(vec3(ang * 6., floor(rho * fq) * 3.7, 1.)));                                                   // broken into short marks
+    // where the coat's marks may run: the forehead and crown from the brow up, the temples and cheeks, and all of the back of the skull
+    float rho = length(vec3(fx - .95, (fy + .05) * 1.05, az * .9)) + (n1 - .5) * .06;
     float wh = max(smoothstep(.3, .36, rho) * smoothstep(.1, .15, fy) * (1. - wBrow * .6), smoothstep(.36, .44, rho) * smoothstep(.15, .21, az) * (1. - smoothstep(.6, .68, fx))) * (1. - wPad) * (1. - .75 * smoothstep(.0, -.05, below));
-    fc = mix(fc, uC2.rgb, st * wh * uFaceE.w);
+    wh = max(wh, 1. - smoothstep(.22, .34, fx));
+    vec3 fc = mix(plainC * (1. - .2 * smoothstep(.5, .9, fx) * (1. - smoothstep(.05, .14, az))), uC1.rgb, white);
+    if (uPat == 1) fc = mix(fc, uC2.rgb, m * uPCon * wh); else fc = mix(fc, col, wh * (1. - white));   // stripes cross the white of the cheeks; spots and rosettes stop at it
     { // the dark line that runs from the inner corner of each eye down beside the nose, and the one that trails back from the outer corner
       vec3 a0 = e + vec3(.03, -.02, -.035), a1 = vec3(uPadP.x - .06, uPadP.y + .13, uPadP.z * .6), ab = a1 - a0; float h = clamp(dot(pf - a0, ab) / dot(ab, ab), 0., 1.), d1 = length(pf - a0 - ab * h);
       vec3 c0 = e + vec3(-.035, .0, .035), c1 = e + vec3(-.13, -.03, .1), cd = c1 - c0; float h2 = clamp(dot(pf - c0, cd) / dot(cd, cd), 0., 1.), d2 = length(pf - c0 - cd * h2);
@@ -2657,7 +2704,7 @@ void main() {
     float np = (1. - smoothstep(.9, 1., dn)) * smoothstep(.05, .2, qx); fc = mix(fc, mix(vec3(.46, .25, .25), vec3(.07, .04, .04), smoothstep(.6, .95, dn)), np); bare = np;
     float ph = (1. - smoothstep(.006, .014, az)) * smoothstep(.86, .9, fx) * step(qy, -.6) * step(.0, below);   // the cleft under the nose
     fc = mix(fc, vec3(.04, .03, .03), ph * .85);
-    col = mix(col, fc, smoothstep(.06, .2, fx)); }
+    col = mix(col, fc, smoothstep(.0, .14, fx)); }
   // ── the mouth: between the two lip planes the skin is bare. Dark lips along the edges, wet pink inside, darker toward the throat.
   if (uMthG.w > .5 && reg > 1.5 && reg < 2.5) { vec3 dm = vR - uMthJ.xyz; float a = dot(dm, uMthA.xyz), b = dot(dm, uMthB.xyz), fw = max(dot(dm, uMthF.xyz), dot(dm, uMthG.xyz)), wz = abs(dot(dm, uMthZ)), band = uMthJ.w * .017;
     if (fw > uMthA.w && fw < uMthB.w && wz < uMthF.w && a < band && b > -band) {
@@ -2934,6 +2981,22 @@ CH.createRenderer = function (canvas, opt) {
     gl.uniform4fv(pBody.u.uEyeC, sk.eyeC); gl.uniform4fv(pBody.u.uEyeD, sk.eyeD); gl.uniform4fv(pBody.u.uEyeU, sk.eyeU); gl.uniform4fv(pBody.u.uEyeS, sk.eyeS); if (pBody.u.uEyeG) { gl.uniform4fv(pBody.u.uEyeG, sk.eyeG); gl.uniform4fv(pBody.u.uEyeT, sk.eyeT); gl.uniformMatrix3fv(pBody.u.uEyeM, false, sk.eyeM); gl.uniform3fv(pBody.u.uEyeI, sk.eyeRGB); } gl.uniform4fv(pBody.u.uSpot, sk.spot); gl.uniform4fv(pBody.u.uMouP, sk.mouP); gl.uniform4fv(pBody.u.uMouN, sk.mouN); gl.uniform4fv(pBody.u.uMouA, sk.mouA);
   };
   // paint every vertex once through the skin shader, in the rest pose (bakes vertex colours for export)
+  // ── Does the head belong to the body? Two flat pictures of the animal from the side, one of its paint and one saying where on
+  // the body each pixel lies, are read back and compared zone by zone from the trunk forward to the face (CH.coatCheck).
+  R.coherence = function (st) {
+    if (!cur) return null; const rig = cur.rig, c = R.cam, keep = { view: R.view, noEnv: R.noEnv, yaw: c.yaw, pitch: c.pitch, dist: c.dist, fov: c.fov, tgt: c.tgt.slice(), wire: R.wire }, W = canvas.width, H = canvas.height;
+    const hi = rig.headInfo && rig.headInfo[0], T = rig.body.torso, Hh = rig.body.head || {}, N = rig.body.neck || {}, Lh = Hh.none ? 0 : (Hh.len || 0) + (Hh.snout ? Hh.snout.len : 0), nl = N.len || 0, tot = rig.total;
+    const pts = []; const posed = (b, p) => { const D = (rig.D && rig.D[b]) || [1, 0, 0, 0, 1, 0, 0, 0, 1], h = rig.bones[b].head, Hd = (rig.Hd && rig.Hd[b]) || h, x = p[0] - h[0], y = p[1] - h[1], z = p[2] - h[2]; return [Hd[0] + D[0] * x + D[3] * y + D[6] * z, Hd[1] + D[1] * x + D[4] * y + D[7] * z, Hd[2] + D[2] * x + D[5] * y + D[8] * z]; };
+    if (hi) pts.push(posed(hi.hb, hi.tip), posed(hi.hb, rig.bones[hi.hb].head)); rig.spine.torso.forEach((b, i, a) => { if (i >= a.length * .35) pts.push(posed(b, rig.bones[b].head), posed(b, rig.bones[b].tail)); });
+    if (pts.length < 2) return null; const lo = [1e9, 1e9, 1e9], hh = [-1e9, -1e9, -1e9]; for (const p of pts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hh[k] = Math.max(hh[k], p[k]); }
+    const span = Math.max(hh[0] - lo[0], (hh[1] - lo[1]) * W / H, R.skin.Girth * 2) * 1.08 + R.skin.Girth * 1.4; c.fov = .2; c.yaw = 0; c.pitch = 0; c.tgt = [(lo[0] + hh[0]) / 2, (lo[1] + hh[1]) / 2, 0]; c.dist = span / (2 * Math.tan(c.fov / 2) * (W / H));
+    R.coatCam = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, fov: c.fov, tgt: c.tgt.slice() };
+    R.noEnv = 1; R.wire = 0; const shot = v => { R.view = v; R.frame(st); const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+    let rep = null; try { const paint = shot('paint'), ident = shot('ident');
+      rep = CH.coatCheck(paint, ident, W, H, { sHead: Lh / tot, sNeck: (Lh + nl) / tot, sTorso: T.len / tot, upp: 2 * c.dist * Math.tan(c.fov / 2) / H, scale: rig.scale || 1, furLen: R.skin.furLen || 0, mane: (N.mane || 0) > 1, patterned: R.skin.Pat > 0 && (R.skin.PCon ?? 1) > .05, headColour: R.skin.Ch[3] > 0, split: R.skin.Split > 0, furGiven: N.fur != null || Hh.fur != null || T.fur != null }); }
+    finally { Object.assign(R, { view: keep.view, noEnv: keep.noEnv, wire: keep.wire }); Object.assign(c, { yaw: keep.yaw, pitch: keep.pitch, dist: keep.dist, fov: keep.fov, tgt: keep.tgt }); }
+    if (st && st.redraw) R.frame(st);   // put the real picture back before anyone sees the flat ones
+    return rep; };
   R.bake = function () {
     const rig = cur.rig, V = cur.geo.V, Wd = 256, Hh = Math.ceil(V / Wd), nb = rig.bones.length, bo = new Float32Array(nb * 12), pp = new Float32Array(cur.pp.length);
     for (let i = 0; i < nb; i++) bo[i * 12] = bo[i * 12 + 5] = bo[i * 12 + 10] = 1; pp.set(rig.P);
@@ -2978,16 +3041,17 @@ CH.createRenderer = function (canvas, opt) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.CULL_FACE); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const water = R.env === 'water' ? 1 : 0, light = { Cam: eye, Sun: sun, SunC: E.sun, SkyC: E.sky, GndC: E.gndC, FogC: E.fog, LVP, ShadowOn: R.shadows ? 1 : 0 };
     // sky
-    gl.depthMask(false); gl.useProgram(pSky.p); set(pSky, { Top: E.top, FogC: E.fog, Bot: E.bot, Time: st.time }); seti(pSky, { Water: water }); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
+    if (R.noEnv) { gl.clearColor(1, 0, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    if (!R.noEnv) { gl.depthMask(false); gl.useProgram(pSky.p); set(pSky, { Top: E.top, FogC: E.fog, Bot: E.bot, Time: st.time }); seti(pSky, { Water: water }); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true); }
     // ground
-    if (!water) {
+    if (!water && !R.noEnv) {
       gl.useProgram(pGround.p); const feet = feetBuf.fill(0), nf = Math.min(24, R.feet.length); for (let i = 0; i < nf; i++) feet.set(R.feet[R.feet.length - 1 - i], i * 4);
       set(pGround, Object.assign({ VP, Cen: [c.tgt[0], 0, c.tgt[2]], R: Math.max(cur.rad * 9, c.dist * 2.2), Off: R.off, Grid: R.grid || 1, Girth: g, Gnd: E.gnd, Blob: [c.tgt[0], cur.rad, st.headX ?? 1e9] }, light));
       gl.uniform2fv(pGround.u.uOff, R.off); gl.uniform4fv(pGround.u.uFeet, feet); gl.uniform1i(pGround.u.uNFeet, nf); gl.uniform4fv(pGround.u.uTrack, st.track || [0, 0, 0, 0]); seti(pGround, { Shadow: 2, N3: 3, V3: 4 });
       gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     // creature
-    const dbg = { skin: 0, clay: 1, strain: 2, weights: 3, coords: 4, grain: 5, bones: 1 }[R.view] || 0, ghost = R.view === 'bones';
+    const dbg = { skin: 0, clay: 1, strain: 2, weights: 3, coords: 4, grain: 5, bones: 1, ident: 8, paint: 9 }[R.view] || 0, ghost = R.view === 'bones';
     gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     bindBody(dbg, common, light, { Phase: st.phase, Time: st.time, Alpha: ghost ? .32 : 1, Bake: 0 }, water);
     if (ghost) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
@@ -3102,7 +3166,12 @@ CH.startApp = function (saved) {
     busy(''); try { localStorage.setItem('chimera.spec', JSON.stringify(S.spec)); } catch (e) { }
     paint(); if (moved || !S.lab) { clearTimeout(labTimer); labTimer = setTimeout(runLab, 80); }
   }
-  function runLab() { if (!S.rig) return; try { S.lab = CH.lab(S.rig, S.M, S.geo); } catch (e) { console.error(e); S.lab = null; } paintLab(); }
+  function runLab() { if (!S.rig) return; try { S.lab = CH.lab(S.rig, S.M, S.geo); } catch (e) { console.error(e); S.lab = null; }
+    // and one check that is about looks, not motion: does the head wear the same coat as the body?
+    try { const C = S.lab && R.coherence && R.coherence({ phase: S.phase, time: S.time, face: S.M.face ? S.M.face(S.time, 0) : null, redraw: 1 });
+      if (C && C.zones.length > 1) { const z = C.zones.slice().reverse(), cmf = v => (v * 100).toFixed(v < .1 ? 1 : 0), sp = z.filter(q => q.spacing).map(q => cmf(q.spacing)).join(' > '), fur = z.map(q => cmf(q.fur)).join(' > ');
+        S.lab.rows.push({ k: 'coat, trunk to face', note: C.problems[0] || (C.notes[0] ? 'by design: ' + C.notes[0] : 'marks, ground colour and fur change by steps'), v: (sp ? 'marks every ' + sp + ' cm' : 'no marks to compare') + (S.g.skin.furLen > 0 ? '; fur ' + fur + ' cm' : ''), exp: 'steps, not jumps', ok: C.problems.length ? 'warn' : 'ok' }); } } catch (e) { console.error(e); }
+    paintLab(); }
 
   // ── summon from words
   function mergeSpec(p) {

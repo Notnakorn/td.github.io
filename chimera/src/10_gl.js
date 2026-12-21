@@ -361,6 +361,7 @@ void main() {
   vec3 q = vR / uGirth; float ax = s * uBodyN + t * uLimbN;
   // ── debug views
 #ifndef FUR
+  if (uDebug == 8) { o = vec4(clamp(s * 1.6, 0., 1.), (clamp(floor(reg + .5), 0., 7.) + clamp(dv * .5 + .5, 0., .96)) / 8., clamp(furL * .5, 0., 1.), 1.); return; }   // for the coat check: body coordinate, region and up-ness, fur
   if (uDebug == 2) { float ar = length(cross(dFdx(vR), dFdy(vR))), aw = length(cross(dFdx(W), dFdy(W))); float e = log2(max(aw, 1e-12) / max(ar, 1e-12)); o = vec4(tone(heat(.5 + e * .9) * (.35 + .65 * max(dot(N, uSun), 0.) + .25)), 1.); return; }
   if (uDebug == 3) { vec3 c = vec3(.92, .3, .22) * vWg.x + vec3(.2, .62, .9) * vWg.y + vec3(.95, .78, .2) * vWg.z + vec3(.35, .8, .45) * vWg.w; o = vec4(tone(c * (.4 + .7 * max(dot(N, uSun), 0.))), 1.); return; }
   if (uDebug == 4) { vec3 c = .5 + .5 * cos(6.2832 * (ax * .25 + vec3(0., .33, .67))); c = mix(c, vec3(1.), .35 * step(.5, fract(ax * 2.))); c *= .55 + .45 * smoothstep(-.6, .6, dv); o = vec4(tone(c * (.4 + .7 * max(dot(N, uSun), 0.))), 1.); return; }
@@ -369,7 +370,12 @@ void main() {
     o = vec4(tone(mix(vec3(.12, .13, .15), vec3(.93, .9, .84), ck) * (.35 + .75 * max(dot(N, uSun), 0.))), 1.); return; }
 #endif
   // ── colour: large pattern lives in body coordinates and stretches with the skin, as on a real animal
-  float m2, m = pattern(q, ax, dv, m2);
+  // One coat for body and head. On the neck and head the stripe coordinate is measured from the tip of the nose instead of along the
+  // spine, so the very bands that ring the neck bend round the face, and they pack closer as they near it. Far from the nose the two
+  // measures agree, so there is no join to hide.
+  float axP = ax;
+  if (uFaceK.y > 0. && reg > .5 && reg < 2.5) { float rh = length(vR - uNoseP.xyz), r1 = uFaceK.y * .6; axP = mix(ax, (rh - 3. * r1 * exp(-rh / r1)) / uGirth, smoothstep(-1.5, -.2, dot(vR - uFaceO, uFaceX) / uFaceK.y)); }
+  float m2, m = pattern(q, axP, dv, m2);
   float limb = smoothstep(.03, .14, t);
   m *= mix(1., limb, uLimbOnly);
   if (uTailRings > 0. && reg > 2.5 && reg < 3.5) { float fr = fract(s * uBodyN * 1.1); m = max(m, smoothstep(.42, .5, fr) - smoothstep(.92, 1., fr)); }
@@ -381,14 +387,15 @@ void main() {
   if (uPat == 3) col = mix(col, uC2.rgb * 1.6 + base * .3, m2 * (1. - m) * .5);
   if (uPat == 4) col *= 1. - m2 * m;
   if (uPat == 10) col = mix(col, uC1.rgb * .9, m2);
-  col = mix(col, uC1.rgb, cs * (1. - front * .6));
+  col = mix(col, uC1.rgb, cs * (1. - front * .6)); vec3 plainC = mix(base, uC1.rgb, cs * (1. - front * .6));   // the same coat without its marks
   if (uCh.a > 0.) col = mix(col, uCh.rgb, 1. - smoothstep(uSH - .01, uSH + .02, s + (vnoise(q * 4.) - .5) * .02));
   if (uCt.a > 0.) col = mix(col, uCt.rgb, smoothstep(uST - .01, uST + .02, s) * step(2.5, reg) * step(reg, 3.5));
   if (uCb.a > 0.) col = mix(col, uCb.rgb, (1. - smoothstep(.22, .45, furL)) * (1. - vMisc.x));
   float pts = max(limb * smoothstep(.42, .7, t) * step(3.5, reg) * step(reg, 5.5), smoothstep(1.5, 2.4, furL));
   col = mix(col, uC2.rgb, uPoints * pts);
-  // ── the face. A cat's markings follow its skull: white on the whisker pads, chin, lower cheeks and over the eyes; dark arcs centred
-  // on the nose, which cross the forehead as bars and run down the cheeks; a row of spots where each whisker grows; a bare nose.
+  // ── the face. It wears the animal's own coat: the stripes above are the body's, bent round the nose. What the skull adds is where
+  // they may not go (the bridge of the nose, round the eyes, the muzzle), white on the whisker pads, chin, cheeks and over the eyes,
+  // a row of spots where each whisker grows, and a bare nose.
   float bare = 0.;
   if (uFaceK.y > 0. && reg > 1.5 && reg < 2.5) {
     vec3 fp = (vR - uFaceO) / uFaceK.y; float fx = dot(fp, uFaceX), fy = dot(fp, uFaceY), az = abs(dot(fp, uMthZ)), n1 = vnoise(fp * 9.), n2 = vnoise(fp * 23. + 5.);
@@ -399,14 +406,12 @@ void main() {
     float wChk = max(smoothstep(-.03, -.14, fy + (n1 - .5) * .06), .8 * smoothstep(.04, -.07, fy + (n1 - .5) * .08) * smoothstep(.12, .2, az)) * (1. - smoothstep(.74, .86, fx)) * smoothstep(.12, .3, fx);   // under the jaw line, and the cheeks below the eyes
     vec3 db = (pf - (e + vec3(-.01, .06, .0))) / vec3(1.3, .75, 1.5); float wBrow = 1. - smoothstep(.028, .055, length(db) + (n2 - .5) * .025), wTear = 1. - smoothstep(.025, .055, length(pf - (e + vec3(.035, -.065, -.02))));
     float white = max(max(wPad, wJaw), max(wChk, max(wBrow * .8, wTear * .7)));
-    vec3 fc = mix(mix(col, uC0.rgb, uFaceE.w) * (1. - .22 * smoothstep(.5, .9, fx) * (1. - smoothstep(.05, .14, az))), uC1.rgb, white);   // a spotted or plain cat keeps its coat on the head; a striped one gets its own face marks
-    // arcs centred on the tip of the nose: fine bars across the forehead from the brow upward, broader lines down the cheeks, nothing
-    // on the bridge of the nose or the muzzle
-    float rho = length(vec3(fx - .95, (fy + .05) * 1.05, az * .9)) + (n1 - .5) * .1, ang = atan(az, fy + .05);
-    float fq = mix(15., 24., smoothstep(.2, .1, az)), bd = abs(fract(rho * fq) - .5) * 2., st = 1. - smoothstep(.24, .46, bd + (n2 - .5) * .34);
-    st *= smoothstep(.2, .36, vnoise(vec3(ang * 6., floor(rho * fq) * 3.7, 1.)));                                                   // broken into short marks
+    // where the coat's marks may run: the forehead and crown from the brow up, the temples and cheeks, and all of the back of the skull
+    float rho = length(vec3(fx - .95, (fy + .05) * 1.05, az * .9)) + (n1 - .5) * .06;
     float wh = max(smoothstep(.3, .36, rho) * smoothstep(.1, .15, fy) * (1. - wBrow * .6), smoothstep(.36, .44, rho) * smoothstep(.15, .21, az) * (1. - smoothstep(.6, .68, fx))) * (1. - wPad) * (1. - .75 * smoothstep(.0, -.05, below));
-    fc = mix(fc, uC2.rgb, st * wh * uFaceE.w);
+    wh = max(wh, 1. - smoothstep(.22, .34, fx));
+    vec3 fc = mix(plainC * (1. - .2 * smoothstep(.5, .9, fx) * (1. - smoothstep(.05, .14, az))), uC1.rgb, white);
+    if (uPat == 1) fc = mix(fc, uC2.rgb, m * uPCon * wh); else fc = mix(fc, col, wh * (1. - white));   // stripes cross the white of the cheeks; spots and rosettes stop at it
     { // the dark line that runs from the inner corner of each eye down beside the nose, and the one that trails back from the outer corner
       vec3 a0 = e + vec3(.03, -.02, -.035), a1 = vec3(uPadP.x - .06, uPadP.y + .13, uPadP.z * .6), ab = a1 - a0; float h = clamp(dot(pf - a0, ab) / dot(ab, ab), 0., 1.), d1 = length(pf - a0 - ab * h);
       vec3 c0 = e + vec3(-.035, .0, .035), c1 = e + vec3(-.13, -.03, .1), cd = c1 - c0; float h2 = clamp(dot(pf - c0, cd) / dot(cd, cd), 0., 1.), d2 = length(pf - c0 - cd * h2);
@@ -422,7 +427,7 @@ void main() {
     float np = (1. - smoothstep(.9, 1., dn)) * smoothstep(.05, .2, qx); fc = mix(fc, mix(vec3(.46, .25, .25), vec3(.07, .04, .04), smoothstep(.6, .95, dn)), np); bare = np;
     float ph = (1. - smoothstep(.006, .014, az)) * smoothstep(.86, .9, fx) * step(qy, -.6) * step(.0, below);   // the cleft under the nose
     fc = mix(fc, vec3(.04, .03, .03), ph * .85);
-    col = mix(col, fc, smoothstep(.06, .2, fx)); }
+    col = mix(col, fc, smoothstep(.0, .14, fx)); }
   // ── the mouth: between the two lip planes the skin is bare. Dark lips along the edges, wet pink inside, darker toward the throat.
   if (uMthG.w > .5 && reg > 1.5 && reg < 2.5) { vec3 dm = vR - uMthJ.xyz; float a = dot(dm, uMthA.xyz), b = dot(dm, uMthB.xyz), fw = max(dot(dm, uMthF.xyz), dot(dm, uMthG.xyz)), wz = abs(dot(dm, uMthZ)), band = uMthJ.w * .017;
     if (fw > uMthA.w && fw < uMthB.w && wz < uMthF.w && a < band && b > -band) {
@@ -699,6 +704,22 @@ CH.createRenderer = function (canvas, opt) {
     gl.uniform4fv(pBody.u.uEyeC, sk.eyeC); gl.uniform4fv(pBody.u.uEyeD, sk.eyeD); gl.uniform4fv(pBody.u.uEyeU, sk.eyeU); gl.uniform4fv(pBody.u.uEyeS, sk.eyeS); if (pBody.u.uEyeG) { gl.uniform4fv(pBody.u.uEyeG, sk.eyeG); gl.uniform4fv(pBody.u.uEyeT, sk.eyeT); gl.uniformMatrix3fv(pBody.u.uEyeM, false, sk.eyeM); gl.uniform3fv(pBody.u.uEyeI, sk.eyeRGB); } gl.uniform4fv(pBody.u.uSpot, sk.spot); gl.uniform4fv(pBody.u.uMouP, sk.mouP); gl.uniform4fv(pBody.u.uMouN, sk.mouN); gl.uniform4fv(pBody.u.uMouA, sk.mouA);
   };
   // paint every vertex once through the skin shader, in the rest pose (bakes vertex colours for export)
+  // ── Does the head belong to the body? Two flat pictures of the animal from the side, one of its paint and one saying where on
+  // the body each pixel lies, are read back and compared zone by zone from the trunk forward to the face (CH.coatCheck).
+  R.coherence = function (st) {
+    if (!cur) return null; const rig = cur.rig, c = R.cam, keep = { view: R.view, noEnv: R.noEnv, yaw: c.yaw, pitch: c.pitch, dist: c.dist, fov: c.fov, tgt: c.tgt.slice(), wire: R.wire }, W = canvas.width, H = canvas.height;
+    const hi = rig.headInfo && rig.headInfo[0], T = rig.body.torso, Hh = rig.body.head || {}, N = rig.body.neck || {}, Lh = Hh.none ? 0 : (Hh.len || 0) + (Hh.snout ? Hh.snout.len : 0), nl = N.len || 0, tot = rig.total;
+    const pts = []; const posed = (b, p) => { const D = (rig.D && rig.D[b]) || [1, 0, 0, 0, 1, 0, 0, 0, 1], h = rig.bones[b].head, Hd = (rig.Hd && rig.Hd[b]) || h, x = p[0] - h[0], y = p[1] - h[1], z = p[2] - h[2]; return [Hd[0] + D[0] * x + D[3] * y + D[6] * z, Hd[1] + D[1] * x + D[4] * y + D[7] * z, Hd[2] + D[2] * x + D[5] * y + D[8] * z]; };
+    if (hi) pts.push(posed(hi.hb, hi.tip), posed(hi.hb, rig.bones[hi.hb].head)); rig.spine.torso.forEach((b, i, a) => { if (i >= a.length * .35) pts.push(posed(b, rig.bones[b].head), posed(b, rig.bones[b].tail)); });
+    if (pts.length < 2) return null; const lo = [1e9, 1e9, 1e9], hh = [-1e9, -1e9, -1e9]; for (const p of pts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hh[k] = Math.max(hh[k], p[k]); }
+    const span = Math.max(hh[0] - lo[0], (hh[1] - lo[1]) * W / H, R.skin.Girth * 2) * 1.08 + R.skin.Girth * 1.4; c.fov = .2; c.yaw = 0; c.pitch = 0; c.tgt = [(lo[0] + hh[0]) / 2, (lo[1] + hh[1]) / 2, 0]; c.dist = span / (2 * Math.tan(c.fov / 2) * (W / H));
+    R.coatCam = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, fov: c.fov, tgt: c.tgt.slice() };
+    R.noEnv = 1; R.wire = 0; const shot = v => { R.view = v; R.frame(st); const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+    let rep = null; try { const paint = shot('paint'), ident = shot('ident');
+      rep = CH.coatCheck(paint, ident, W, H, { sHead: Lh / tot, sNeck: (Lh + nl) / tot, sTorso: T.len / tot, upp: 2 * c.dist * Math.tan(c.fov / 2) / H, scale: rig.scale || 1, furLen: R.skin.furLen || 0, mane: (N.mane || 0) > 1, patterned: R.skin.Pat > 0 && (R.skin.PCon ?? 1) > .05, headColour: R.skin.Ch[3] > 0, split: R.skin.Split > 0, furGiven: N.fur != null || Hh.fur != null || T.fur != null }); }
+    finally { Object.assign(R, { view: keep.view, noEnv: keep.noEnv, wire: keep.wire }); Object.assign(c, { yaw: keep.yaw, pitch: keep.pitch, dist: keep.dist, fov: keep.fov, tgt: keep.tgt }); }
+    if (st && st.redraw) R.frame(st);   // put the real picture back before anyone sees the flat ones
+    return rep; };
   R.bake = function () {
     const rig = cur.rig, V = cur.geo.V, Wd = 256, Hh = Math.ceil(V / Wd), nb = rig.bones.length, bo = new Float32Array(nb * 12), pp = new Float32Array(cur.pp.length);
     for (let i = 0; i < nb; i++) bo[i * 12] = bo[i * 12 + 5] = bo[i * 12 + 10] = 1; pp.set(rig.P);
@@ -743,16 +764,17 @@ CH.createRenderer = function (canvas, opt) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.CULL_FACE); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const water = R.env === 'water' ? 1 : 0, light = { Cam: eye, Sun: sun, SunC: E.sun, SkyC: E.sky, GndC: E.gndC, FogC: E.fog, LVP, ShadowOn: R.shadows ? 1 : 0 };
     // sky
-    gl.depthMask(false); gl.useProgram(pSky.p); set(pSky, { Top: E.top, FogC: E.fog, Bot: E.bot, Time: st.time }); seti(pSky, { Water: water }); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
+    if (R.noEnv) { gl.clearColor(1, 0, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    if (!R.noEnv) { gl.depthMask(false); gl.useProgram(pSky.p); set(pSky, { Top: E.top, FogC: E.fog, Bot: E.bot, Time: st.time }); seti(pSky, { Water: water }); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true); }
     // ground
-    if (!water) {
+    if (!water && !R.noEnv) {
       gl.useProgram(pGround.p); const feet = feetBuf.fill(0), nf = Math.min(24, R.feet.length); for (let i = 0; i < nf; i++) feet.set(R.feet[R.feet.length - 1 - i], i * 4);
       set(pGround, Object.assign({ VP, Cen: [c.tgt[0], 0, c.tgt[2]], R: Math.max(cur.rad * 9, c.dist * 2.2), Off: R.off, Grid: R.grid || 1, Girth: g, Gnd: E.gnd, Blob: [c.tgt[0], cur.rad, st.headX ?? 1e9] }, light));
       gl.uniform2fv(pGround.u.uOff, R.off); gl.uniform4fv(pGround.u.uFeet, feet); gl.uniform1i(pGround.u.uNFeet, nf); gl.uniform4fv(pGround.u.uTrack, st.track || [0, 0, 0, 0]); seti(pGround, { Shadow: 2, N3: 3, V3: 4 });
       gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     // creature
-    const dbg = { skin: 0, clay: 1, strain: 2, weights: 3, coords: 4, grain: 5, bones: 1 }[R.view] || 0, ghost = R.view === 'bones';
+    const dbg = { skin: 0, clay: 1, strain: 2, weights: 3, coords: 4, grain: 5, bones: 1, ident: 8, paint: 9 }[R.view] || 0, ghost = R.view === 'bones';
     gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     bindBody(dbg, common, light, { Phase: st.phase, Time: st.time, Alpha: ghost ? .32 : 1, Bake: 0 }, water);
     if (ghost) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
