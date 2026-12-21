@@ -4,14 +4,23 @@
 BASES.crab.body.eyes.forEach(e => { e.kind = 'compound'; });                 // stalked faceted eyes, not a spider's beads
 BASES.octopus.body.eyes.forEach(e => { e.pupil = 'bar'; });                   // the famous horizontal slot
 BASES.orca.body.head.eye.kind = 'lidded';
-// Which way eyes face, from measured orbit convergence (the angle of the socket to the skull's long axis; look = its tangent):
-// cat 66.3 degrees, human 79.3, ferret 35.3, rabbit 20 (Bosten et al. table, PMC6632579); a dog's orbital axis lies about 20 degrees
-// off the midline (Gelatt). The tiger's and wolf's eyes were at 42 and 39 degrees: pointing far too much to the side.
-Object.assign(BASES.tiger.body.head.eye, { look: 2.28, side: .5, fwd: .78 });
-Object.assign(BASES.wolf.body.head.eye, { look: 2.75, side: .52, fwd: .76 });
+// Which way eyes face, from measured orbit convergence: the angle between the plane of the socket's rim and the skull's midline plane
+// (0 = facing sideways, 90 = facing straight ahead; look = its tangent). Wolf 46.0 degrees, tiger 55.0, lion 53.3, with the rim tilted
+// 30 degrees upward as well (frontation 60.5 and 58.2; J. Anat. 234: 622, 2019, table 1; PMC6481418). Rabbit about 20, human 79.
+// The earlier 70 for the wolf came from confusing the axis of the socket with its rim, and turned the eye into the side of the muzzle.
+Object.assign(BASES.tiger.body.head.eye, { look: 1.43, tilt: 30, side: .5, fwd: .78, tall: .6, slant: 8 });
+Object.assign(BASES.wolf.body.head.eye, { look: 1.04, tilt: 28, side: .52, fwd: .74, tall: .46, slant: 14 });
+// A horse's eye is the widest point of its head: it stands on a bony ring at the side of the skull. Opening, cornea and pupil are all
+// horizontal ovals, the iris dark brown (Equine Ophthalmology, ch. 1).
+Object.assign(BASES.horse.body.head.eye, { r: .017, pupil: 'bar', rim: 1, tall: .52, fwd: .74, up: .36 }); BASES.horse.skin.eye = BASES.horse.skin.eye || '#6b3d1a';
+// A white shark has a short, blunt, conical snout, the mouth slung under the head, and a round eye that looks solid black (the iris is
+// a very dark blue), without lids, set level with the skin above the front of the mouth.
+Object.assign(BASES.shark.body.head, { len: .34, r: .15, taper: .85 });
+Object.assign(BASES.shark.body.head.snout, { len: .25, r0: .135, r1: .055, mouth: .7, gape: .74 });
+Object.assign(BASES.shark.body.head.eye, { r: .013, fwd: 1.22, up: .22, side: .9, look: .3, tilt: 0 });
 // Hawks and eagles carry the eye deep under a bony brow, the supraorbital ridge, which gives them their fierce look; owls have none.
-Object.assign(BASES.eagle.body.head.eye, { look: 1.4, set: .55 });
-BASES.ant.skin.eye = '#1c0f08'; BASES.crab.skin.eye = '#141010'; BASES.shark.skin.eye = BASES.shark.skin.eye || '#1a2026'; BASES.orca.skin.eye = BASES.orca.skin.eye || '#1a1410';   // insect and crab eyes are dark, not amber                                     // a mammal: it has lids, though it lives among fish
+Object.assign(BASES.eagle.body.head.eye, { look: 1.4, set: .55, tall: .85 });
+BASES.ant.skin.eye = '#1c0f08'; BASES.crab.skin.eye = '#141010'; BASES.shark.skin.eye = '#0b1018'; BASES.orca.skin.eye = BASES.orca.skin.eye || '#1a1410';   // insect and crab eyes are dark, not amber                                     // a mammal: it has lids, though it lives among fish
 const DESIGNS = CH.DESIGNS = {
   chameleon: {
     name: 'chameleon', latin: ['Chamaeleo', 'calyptratus'], like: 'lizard',
@@ -109,10 +118,15 @@ body.torso {len, segs (bones, 2-20), r (rear -> front), asp, pitch (0 horizontal
 body.upper {len, segs, pitch, r (base -> top), asp}: a second trunk section rising from the front of the torso: a centaur's human torso, a mantis' long raised prothorax. Limbs with region "upper" grow from it.
 body.neck {len, segs, pitch (angle above horizontal the neck points), pitch0 (same at its base), curve, r, asp}
 body.head {len, r, asp, pitch (negative = nose down), taper, jaw (false = no lower jaw),
-  eye {kind, pupil, set, r, fwd (0 back -> 1 front of the head), up, side (0 centre -> 1 on the cheek), look, rows},
+  eye {kind, pupil, set, r, fwd (0 back -> 1 front of the head; beyond 1 it lies out along the snout, as a shark's does), up, side (0 centre -> 1 on the cheek), look, tilt, tall, slant, rim, rows},
     kind: lidded (mammals, birds, frogs, most reptiles: an eyeball behind lids that blink) | lidless (fish, snakes, geckos, octopus: a round unblinking eye flush with the head) | compound (insects, crabs, shrimps: a faceted dome) | simple (spiders, scorpions, centipedes: small glossy beads, several pairs) | turret (chameleons: a scaly cone with a pinhole, each eye swivelling on its own)
     pupil: round (most animals) | slit (vertical: small cats, foxes, crocodiles, vipers, geckos) | bar (horizontal: horses, goats, sheep, deer, toads, octopus)
-    look: how far forward the eyes face = the tangent of the orbit convergence angle. Measured angles: rabbit 20 degrees (look 0.36), ferret 35 (0.7), cat 66 (2.3), dog about 70 (2.7), human 79 (5), owl 81. Hunters face forward and carry the eyes on the front of the face (smaller side); grazers, most fish, lizards and small birds face sideways (look 0.3 to 0.5, side near 1).
+    look: how far forward the eyes face = the tangent of the orbit convergence angle (0 degrees: facing sideways, 90: straight ahead). Measured on skulls: rabbit 20 degrees (look 0.36), ferret 35 (0.7), wolf 46 (1.04), lion 53 (1.33), tiger 55 (1.43), domestic cat 66 (2.3), human 79 (5). Hunters face forward and carry the eyes on the front of the face (smaller side); grazers, most fish, lizards and small birds face sideways (look 0.3 to 0.5, side near 1).
+    tilt: degrees the eyes face upward as well. 7 when left out; 25 to 32 in dogs, cats and bears, whose sockets lie back along a sloping forehead; 40 or more for crocodiles and hippos, whose eyes look up out of the top of the head.
+    The opening between the lids always lies in the skin, so the head has to face the way the eye does: put a forward-facing eye where the face turns forward (at the root of the muzzle, either side of the nose), not out on the flat of the cheek. The builder turns the skull a little to help and reports the facing it reached.
+    tall: height of the opening as a fraction of its length. 0.5 when left out; 0.45 the narrow eye of a wolf or fox; 0.6 cats and horses; 0.85 the round eye of a bird, lizard or frog.
+    slant: degrees the outer corner sits above the inner one. 0 for most; 8 big cats; 12 to 16 wolves and foxes.
+    rim: 0 to 1, how far the eye stands out from the side of the head on a bony ring. 0 for most; 0.7 to 1 for horses, deer, antelopes, rabbits, whose eyes are the widest point of the head.
     set: how deep a lidded eye sits. -0.6 bulging above the head (frogs), 0.1 nearly flush and prominent (horses, rabbits, deer), 0.3 set in a socket (cats, dogs, people), 0.55 deep under a brow ridge (eagles, hawks; owls have no ridge: 0.2). Left out, it follows look.
     r is the visible eye, half the length of the opening between the lids; the eyeball behind it is only a little larger. Normally 0.1 to 0.3 of head.r, larger in night animals, owls and frogs.
     rows: for more than one pair give [fwd, up, side, r] per pair instead of r/fwd/up/side (side 0 = one eye on the midline). A spider has four pairs.
@@ -179,7 +193,10 @@ CH.checkDesign = function (d) {
       const E = rig.eyes.filter(e => e.up), hd = v.body.head && !v.body.head.none ? v.body.head : null, PUP = ['round', 'vertical slit', 'faceted', 'horizontal bar'];
       if (hd && !E.length) out.problems.push('The head has no eyes. Give head.eye (kind, r, fwd, up, side, look), or body.eyes for eyes carried on the body.');
       if (E.length) { const e0 = E[0], rel = e0.r / (hd ? hd.r : v.body.torso.r[0]), kinds = [...new Set(E.map(e => e.kind))], iris = e0.kind === 'lidded' || e0.kind === 'lidless' || e0.kind === 'turret';
-        out.facts.push(`${E.length} ${kinds.join(' and ')} eye${E.length > 1 ? 's' : ''}${iris ? ', ' + PUP[e0.slit] + ' pupil' : ''}, ${(rel * 100).toFixed(0)}% of the head's half-width, facing ${90 - Math.round(Math.acos(clamp(e0.dir[0], -1, 1)) * 57.3)} degrees forward of sideways (measured: rabbit 20, cat 66, dog 70, human 79)${e0.kind === 'lidded' ? ', ' + (e0.set < -.05 ? 'bulging' : e0.set < .2 ? 'nearly flush' : e0.set < .45 ? 'set in a socket' : 'deep under a brow') : ''}`);
+        // which way the first eye ended up facing, in the head's own frame, against what was asked for
+        const ax = e0.fwdAx, face = d => { if (!ax) return 90 - Math.acos(clamp(d[0], -1, 1)) * 57.3; const f = dot(d, ax), u = dot(d, e0.up); return Math.atan2(f, Math.sqrt(Math.max(1e-9, 1 - f * f - u * u))) * 57.3; }, got = Math.round(face(e0.dir)), asked = Math.round(face(e0.want || e0.dir));
+        out.facts.push(`${E.length} ${kinds.join(' and ')} eye${E.length > 1 ? 's' : ''}${iris ? ', ' + PUP[e0.slit] + ' pupil' : ''}, ${(rel * 100).toFixed(0)}% of the head's half-width, facing ${got} degrees forward of sideways (measured: rabbit 20, wolf 46, tiger 55, human 79)${e0.kind === 'lidded' ? ', ' + (e0.set < -.05 ? 'bulging' : e0.set < .2 ? 'nearly flush' : e0.set < .45 ? 'set in a socket' : 'deep under a brow') : ''}`);
+        if (hd && /^lid/.test(e0.kind) && asked >= 35 && asked - got > 20) out.problems.push(`The eyes are asked to face ${asked} degrees forward, but the head faces only ${got} degrees forward where they sit, and an eye cannot look out through the side of the skull. Move them to where the face turns forward: at the root of the muzzle (fwd about 0.75), nearer the midline (side 0.45 to 0.55), or give the head a narrower snout (snout.r0) so there is a front to the face; or lower look.`);
         if (hd && rel > .6) out.problems.push(`The eyes are ${(rel * 100).toFixed(0)}% of the head's half-width, which is too large. Most animals are at 10 to 30%; frogs, owls and tarsiers reach about 45%. Lower eye.r.`);
         if (hd && rel < .05) out.problems.push(`The eyes are ${(rel * 100).toFixed(0)}% of the head's half-width, too small to be seen. Most animals are at 10 to 30%. Raise eye.r.`);
         let hit = false, deep = 0; for (let i = 0; i < E.length; i++) { deep = Math.max(deep, vlen(sub(E[i].c, E[i].spec)) / E[i].r); for (let j = i + 1; j < E.length; j++) if (vlen(sub(E[i].c, E[j].c)) < (E[i].r + E[j].r) * .95) hit = true; }

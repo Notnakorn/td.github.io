@@ -9,6 +9,7 @@ CH.skin = function (rig, m) {
   const rest = new Float32Array(V * 3), bone = new Uint8Array(V * 4), wgt = new Uint8Array(V * 4), prA = new Uint16Array(V * 4).fill(65535), prB = new Uint16Array(V * 4).fill(65535);
   const bodyA = new Float32Array(V * 4), flow = new Float32Array(V * 4), misc = new Float32Array(V * 4), nrm = new Float32Array(V * 3);
   const cx = new Float32Array(256), cd = new Float32Array(256), ck = new Float32Array(256), chh = new Float32Array(256), cu = new Float32Array(256), cv = new Float32Array(256), ids = new Uint16Array(8), bw = new Float32Array(rig.bones.length), touched = [];
+  const eyeRigid = rig.eyes.filter(e => e.up && /^lid/.test(e.kind));
   const TAUW = rig.tauW || .45, tb = new Int16Array(V * 4).fill(-1), tw = new Float32Array(V * 4);
   for (let v = 0; v < V; v++) {
     let x = m.pos[v * 3], y = m.pos[v * 3 + 1], z = m.pos[v * 3 + 2];
@@ -37,6 +38,8 @@ CH.skin = function (rig, m) {
         else { const b = mt.b[0]; if (bw[b] === 0) touched.push(b); if (w > bw[b]) bw[b] = w; }
       }
     }
+    // An eye and its lids ride on one bone. Shared between several, the skin there would be dragged apart as they move.
+    for (const e of eyeRigid) { const q = Math.hypot(x - e.c[0], y - e.c[1], z - e.c[2]) / e.r; if (q < 2.8) { const b = e.bone; if (bw[b] === 0) touched.push(b); bw[b] += 60 * (1 - sstep(1.5, 2.8, q)); } }
     touched.sort((a, b) => bw[b] - bw[a]); const nb = Math.min(4, touched.length);
     for (let i = 0; i < nb; i++) { tb[v * 4 + i] = touched[i]; tw[v * 4 + i] = bw[touched[i]]; }
     for (const b of touched) bw[b] = 0; touched.length = 0;
@@ -89,6 +92,11 @@ CH.build = function (body, q) {
   CH.setDimples(rig.dimples); let m; try {
   m = CH.mesh(rig.P, rig.nP, rig.K0, rig.h);
   if (m.pos.length / 3 > vb * 1.3) { CH.thicken(rig, rig.h * Math.sqrt(m.pos.length / 3 / (vb * 1.05))); m = CH.mesh(rig.P, rig.nP, rig.K0, rig.h); }
+  // Where an eye is smaller than the mesh can model (a tiger's is barely a voxel across), the vertices around it are drawn in
+  // toward it before skinning, which then drops them back onto the surface: up to two and a half times as many of them in the
+  // socket and lids, without changing the mesh's connections. Gently, and only there: a strong pull tears the skin.
+  for (const e of rig.eyes) if (!CH.noPack && e.up && /^lid/.test(e.kind) && e.r < rig.h * 2.2) { const s0 = [e.c[0] + e.dir[0] * e.r * .25, e.c[1] + e.dir[1] * e.r * .25, e.c[2] + e.dir[2] * e.r * .25], Rw = Math.max(e.r * 4, rig.h * 3), a = clamp(e.r / (rig.h * 2.2), .4, 1), P3 = m.pos;
+    for (let i = 0; i < P3.length; i += 3) { const dx = P3[i] - s0[0], dy = P3[i + 1] - s0[1], dz = P3[i + 2] - s0[2], q = Math.hypot(dx, dy, dz); if (q < Rw) { const t = q / Rw, k = a + (1 - a) * t * t * (3 - 2 * t); P3[i] = s0[0] + dx * k; P3[i + 1] = s0[1] + dy * k; P3[i + 2] = s0[2] + dz * k; } } }
   var geo = CH.skin(rig, m); } finally { CH.setDimples(null); }
   rig.stats = { verts: geo.V, tris: geo.idx.length / 3, bones: rig.bones.length, prims: rig.nP, nodes: m.nodes, h: rig.h, ms: Date.now() - t0 };
   return { rig, geo };

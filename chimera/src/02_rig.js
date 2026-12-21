@@ -119,8 +119,8 @@ CH.buildRig = function (body) {
     const ey = H.none ? { rows: [] } : (H.eye || { r: .02, fwd: .6, up: .3, side: .85 });
     const rows = ey.rows || [[ey.fwd ?? .6, ey.up ?? .3, ey.side ?? .85, ey.r]];
     for (const [f, u, s, r] of rows) for (const sd of (s === 0 ? [0] : [-1, 1])) {
-      const c = at3(H.len * f, rY * u, sd * H.r * s); cap(hb, c, c, r, r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sHead(f * H.len / Lhead) });
-      { const kind = eyeKind(ey); eyes.push({ c, r: r * 1.04, dir: norm(add(add(mul(side, sd), mul(hd, ey.look ?? .45)), mul(up, .12))), bone: hb, up: up.slice(), kind, given: !!ey.kind, lid: kind === 'lidded' ? 1 : 0, slit: eyeCode(ey, kind), spec: c.slice(),
+      const c = at3(H.len * f, rY * u, sd * H.r * s); if (!/^lid/.test(eyeKind(ey))) cap(hb, c, c, r, r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sHead(f * H.len / Lhead) });   // beads, facets and turrets keep the knob they stand on
+      { const kind = eyeKind(ey); eyes.push({ c, r: r * 1.04, dir: (() => { const hz = norm(add(mul(side, sd), mul(hd, ey.look ?? .45))), t = (ey.tilt ?? 7) * Math.PI / 180; return norm(add(mul(hz, Math.cos(t)), mul(up, Math.sin(t)))); })(), bone: hb, up: up.slice(), kind, tall: ey.tall, slant: ey.slant, rim: ey.rim ?? 0, fwdAx: hd.slice(), given: !!ey.kind, lid: kind === 'lidded' ? 1 : 0, slit: eyeCode(ey, kind), spec: c.slice(),
         // how deep the eye sits: forward-facing hunters carry theirs in sockets, wide-angle grazers nearly flush
         set: ey.set ?? (kind === 'lidded' ? clamp(.08 + .11 * Math.min(ey.look ?? .45, 2.6), .08, .38) : 0) }); }
     }
@@ -188,7 +188,7 @@ CH.buildRig = function (body) {
     else if (D.type === 'hump') { const a = ptAt(D.at); cap(a.b, madd(a.p, a.d, -D.len / 2), madd(a.p, a.d, D.len / 2), D.r, D.r, { asp: D.asp ?? 1, part: part(), reg: 0, s: a.s, fur: D.fur ?? 1, mane: D.mane || 0 }); }
     else if (D.type === 'shell') { const a = ptAt(.5), c = torsoPt(.5); cap(a.b, madd(c, a.d, -D.len / 2 + D.r * .2), madd(c, a.d, D.len / 2 - D.r * .2), D.r, D.r, { asp: D.asp ?? .55, part: part(), k: .5, mat: 1, fur: 0, reg: 9, s: a.s }); }
   }
-  for (const e of body.eyes || []) for (const sd of (e.side === 0 ? [0] : [-1, 1])) { const p = torsoPt(e.at), u = torsoUp(e.at), c = add(madd(p, u, rT(e.at) * aT(e.at) * e.up), [0, 0, sd * rT(e.at) * e.side]); cap(torsoBone(e.at), c, c, e.r, e.r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sTor(e.at) }); { const kind = eyeKind(e); eyes.push({ c, r: e.r * 1.04, dir: norm([e.look ?? 0, .2, sd || .0]), bone: torsoBone(e.at), up: u.slice(), kind, given: !!e.kind, lid: kind === 'lidded' ? 1 : 0, slit: eyeCode(e, kind), spec: c.slice() }); } }
+  for (const e of body.eyes || []) for (const sd of (e.side === 0 ? [0] : [-1, 1])) { const p = torsoPt(e.at), u = torsoUp(e.at), c = add(madd(p, u, rT(e.at) * aT(e.at) * e.up), [0, 0, sd * rT(e.at) * e.side]); { const kd = eyeKind(e); if (/^lid/.test(kd)) { const q = madd(c, norm(sub(p, c)), e.r * .7); cap(torsoBone(e.at), q, q, e.r * 1.5, e.r * 1.5, { part: part(), reg: 2, fur: 0, s: sTor(e.at) }); }   /* an eye with skin round it stands on a mound of that skin (a soft blend: sharp ones make the surface projection overshoot) */ else cap(torsoBone(e.at), c, c, e.r, e.r, { part: part(), k: .32, reg: 2, fur: 0, mat: 2, s: sTor(e.at) }); } { const kind = eyeKind(e); eyes.push({ c, r: e.r * 1.04, dir: norm([e.look ?? 0, .2, sd || .0]), bone: torsoBone(e.at), up: u.slice(), kind, given: !!e.kind, lid: kind === 'lidded' ? 1 : 0, slit: eyeCode(e, kind), spec: c.slice() }); } }
   // 3. limbs
   const stations = stn.map(s => ({ at: s.at, x: torsoPt(s.at)[0], bone: torsoBone(s.at), legs: [] }));
   for (let L of LS) {
@@ -289,15 +289,28 @@ CH.buildRig = function (body) {
   // wolf's were). Walk each one out along its gaze until it lies just under the skin.
   { const ids = Array.from({ length: nP }, (_, i) => i), f = p => CH.fieldAt(P, ids, nP, p[0], p[1], p[2], rig.K0)[0];
     const grad = q => { const r = CH.fieldAt(P, ids, nP, q[0], q[1], q[2], rig.K0); return norm([r[1], r[2], r[3]]); };
-    for (const e of eyes) if (e.up) {
+    for (const e of eyes) if (e.up) { e.want = e.dir.slice();
       const walk = dir => { let p = e.c.slice(), d = f(p), n = 0; while (d < -e.r * .25 && n++ < 80) { p = madd(p, dir(p), Math.max(e.r * .15, -d * .6)); d = f(p); } return p; };
       let p = walk(() => e.dir);
+      if (f(p) > -e.r * .2) { let n = 0, d = f(p); while (d > -e.r * .25 && n++ < 80) { const gq = grad(p); p = madd(p, gq, -Math.max(e.r * .1, (d + e.r * .25) * .7)); d = f(p); } }   // given outside the head: bring it in to the skin
       // If the gaze leaves the head a long way off (eyes on top of a flat skull: frog, crocodile, scorpion), take the nearest skin
       // instead and turn the eye to look out of it.
       if (vlen(sub(p, e.c)) > e.r * 4) { p = walk(grad); const n = grad(p); if (dot(n, e.dir) < .65) e.dir = norm(madd(e.dir, n, .9)); }
       e.c = p; }
     // A lidded eye sits in a socket pressed into the skull: shallow for grazers, deep for hunters and deepest under a hawk's brow.
-    rig.dimples = eyes.filter(e => e.up && e.kind === 'lidded' && e.set > 0).map(e => { const s = madd(e.c, e.dir, e.r * .25), sg = e.r * 1.5; e.dip = e.r * (e.set * 1.6 + .12); return [s[0], s[1], s[2], 1 / (sg * sg), e.dip, e.bone]; }); }
+    // Grazers carry theirs on a bony ring that stands out from the side of the head (rim). And the opening between the lids always
+    // lies in the skin: an eye cannot face 55 degrees forward out of a wall that faces sideways. The skull has to turn that way too,
+    // so where it does not, the head is built up behind the eye and cut away in front of it, as a cheekbone and the root of the muzzle do.
+    const dm = rig.dimples = [], lids = eyes.filter(e => e.up && /^lid/.test(e.kind)), per = lids.length <= 2 ? 4 : lids.length <= 4 ? 2 : 1;
+    for (const e of lids) { const s = madd(e.c, e.dir, e.r * .25), n0 = grad(s), ang = Math.acos(clamp(dot(n0, e.dir), -1, 1));
+      if (per >= 4 && e.kind === 'lidded' && e.set >= 0 && ang > .2) { const t = norm(madd(e.dir, n0, -dot(n0, e.dir))), sg = e.r * 2.1, a = sg * .7, D = Math.min(Math.tan(Math.min(ang - .1, .6)) * sg / 1.72, e.r * .85);
+        dm.push([s[0] + t[0] * a, s[1] + t[1] * a, s[2] + t[2] * a, 1 / (sg * sg), D, e.bone], [s[0] - t[0] * a, s[1] - t[1] * a, s[2] - t[2] * a, 1 / (sg * sg), -D, e.bone]); }
+      if (per >= 2 && e.rim > 0) { const sg = e.r * 2.3; dm.push([s[0], s[1], s[2], 1 / (sg * sg), -e.r * e.rim, e.bone]); } }
+    if (dm.length) { CH.setDimples(dm); for (const e of lids) { let p = e.c, d = f(p), k = 0; while (Math.abs(d + e.r * .25) > e.r * .02 && k++ < 30) { p = madd(p, grad(p), -(d + e.r * .25)); d = f(p); } e.c = p; } }   // the skull moved: reseat
+    for (const e of lids) { const n = grad(madd(e.c, e.dir, e.r * .25)), c = dot(n, e.dir), lim = Math.cos(.3);   // the opening may lean at most 17 degrees out of the skin it lies in
+      if (c < lim) { const t = norm(madd(e.dir, n, -c)), a = .3; e.dir = norm(add(mul(n, Math.cos(a)), mul(t, Math.sin(a)))); } }
+    for (const e of lids) if (e.kind === 'lidded' && e.set > 0) { const s = madd(e.c, e.dir, e.r * .25), sg = e.r * 1.5; e.dip = e.r * (e.set * 1.6 + .12); dm.push([s[0], s[1], s[2], 1 / (sg * sg), e.dip, e.bone]); }
+    CH.setDimples(null); if (dm.length > 8) dm.length = 8; }
   return rig;
 };
 

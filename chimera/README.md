@@ -49,30 +49,38 @@ Limbs that are not walked on are arms with a behaviour: `swing`, `hold`, `strike
 
 ## The head stage: eyes
 
-Eyes are modelled, not painted, and built from looked-up anatomy rather than one recipe for every animal.
+Eyes are built per kind, from looked-up anatomy rather than one recipe for every animal.
 
 | kind | who | what is built |
 | --- | --- | --- |
-| `lidded` | mammals, birds, frogs, most reptiles | a globe in a socket; the lids are the animal's own skin with an almond cut between them, and the upper lid comes down in a blink |
-| `lidless` | fish, snakes, geckos, octopus | a bare, unblinking eye flush with the head |
+| `lidded` | mammals, birds, frogs, most reptiles | an eye that lives in the animal's own skin: the lids are that skin, the opening between them is an almond with a dark bare margin, and the front of the eyeball shows through it; the upper lid comes down in a blink |
+| `lidless` | fish, snakes, geckos, sharks, octopus | the same, with a round window that never closes |
 | `simple` | spiders, scorpions, centipedes | glossy dark beads, as many pairs as the animal has (`rows`) |
 | `compound` | insects, crabs | a faceted dome with a pseudopupil |
 | `turret` | chameleons | a scaly cone with a pinhole that swivels with the eye; the two eyes move independently |
 
-What the lidded eye takes from the literature:
+How the lidded and lidless eye is made:
 
-- **Sockets.** The eye sits in an orbit, a cavity in the skull. Here the socket is a dimple pressed into the flesh field itself (`CH.setDimples`, and the same term in the vertex shader), so the skin flows into it and the lids carry the animal's own pattern and fur. `set` gives the depth: about 0.1 for grazers with prominent eyes, 0.3 for cats and dogs, 0.55 for hawks and eagles, whose bony supraorbital ridge shades the eye (owls have none). Frogs use a negative value and carry the eye above the skull under a lid dome.
-- **Facing.** `look` is the tangent of the orbit convergence angle. Measured values: cat 66.3 degrees, human 79.3, ferret 35.3, rabbit 20 (table in PMC6632579); a dog's orbital axis lies about 20 degrees off the midline (Gelatt). The tiger and wolf were at 42 and 39 degrees and have been corrected.
-- **Size.** `r` is half the opening between the lids, and the globe behind it is only a little larger (a horse's globe is about 38 mm long). Animals show almost no white, so what lies beyond the iris is dark.
+- **In the skin, not on it.** Earlier versions drew a separate ball in a hole cut through the mesh. On an eye two voxels wide that gave balls poking out of heads, gaps you could see through, and lids the mesh could not model. Now the body's own fragment shader draws the eye: inside the opening it shades the front cap of an eyeball (iris, pupil, cornea highlight, a little sky), outside it darkens the lid margin. Nothing is cut, nothing sticks out, and it holds at any mesh density. Gaze moves the iris inside the opening; a blink closes the opening.
+- **The opening lies in the skin.** An eye cannot face forward out of a wall that faces sideways. So the skull is turned to suit: where the eye is asked to face further forward than the head does there, the flesh is built up behind it and cut away in front (the cheekbone and the root of the muzzle), using the same field terms as the socket. What is left over is limited to 17 degrees, and the anatomy check reports the facing that was reached.
+- **Facing.** `look` is the tangent of the orbit convergence angle (0 = sideways, 90 = straight ahead) and `tilt` the upward lean. Measured on skulls: wolf 46.0 degrees, tiger 55.0, lion 53.3, each tilted about 30 degrees upward ("Taking a look into the orbit of mammalian carnivorans", J. Anat. 234: 622, 2019, table 1; PMC6481418); domestic cat 66.3, human 79.3, ferret 35.3, rabbit 20 (table in PMC6632579). The previous build had the wolf at 70 degrees, from confusing the axis of the socket with its rim. That put the eye into the side of the muzzle.
+- **Sockets and rims.** `set` presses a socket into the flesh field: about 0.1 for grazers, 0.3 for cats and dogs, 0.55 under the bony brow of hawks and eagles (owls have none). `rim` raises the bony ring that carries a horse's or deer's eye out from the side of the head. Frogs use a negative `set` and carry the eye above the skull under a lid dome.
+- **Shape.** `tall` is the height of the opening against its length, `slant` how much higher the outer corner sits. A horse's opening, cornea and pupil are horizontal ovals and its iris dark brown (Equine Ophthalmology, ch. 1); a wolf's pale iris stands against dark lids (PLoS ONE 9: e98217, 2014; PMC4053341).
+- **Size.** `r` is half the opening between the lids. Animals show almost no white, so what lies beyond the iris is dark.
 - **Pupils.** `round`, `slit` (vertical, ambush hunters) or `bar` (horizontal, grazers with lateral eyes), after Banks et al. 2015 (PMC4643806).
+- **Shark.** Short, blunt, conical snout; mouth under the head; a round lidless eye that looks solid black (the iris is a very dark blue) above the front of the mouth. The earlier head was a long spear with the eye halfway down it.
 
 Other notes:
 
-- Every eye is first seated: walked out along its gaze, or to the nearest skin when the gaze would leave the head far away, until it lies just under the surface.
+- Every eye is first seated: brought to the skin along its gaze from inside or outside, or to the nearest skin when the gaze would leave the head far away.
+- The skin round an eye is bound to one bone, so it is not pulled apart as neighbouring bones move.
+- Where an eye is smaller than about two voxels, mesh vertices are drawn in around it before skinning, so the socket has something to be modelled with.
 - `M.face(t)` gives gaze and blink as a pure function of time; the eyes jump first and the head follows.
-- Eyes are part of the anatomy check on every designed creature (`CH.checkDesign`): count, kind, pupil, size, facing and depth are reported, and missing, oversized, tiny, overlapping, buried or wrong-kind eyes are sent back for correction.
-- Not looked up: where along the skull each animal carries its eyes, and eye size per species beyond the horse. Those still come from the original designs.
-- The exported GLB still carries painted eyes in its vertex colours; sockets are in its geometry, the modelled eyes are not.
+- Eyes are part of the anatomy check on every designed creature (`CH.checkDesign`): count, kind, pupil, size, facing and depth are reported, and missing, oversized, tiny, overlapping, buried, wrong-kind or wrongly-facing eyes are sent back for correction.
+- Not looked up, so still by eye: how far along the head each animal carries its eyes, and eye size per species. The shark's proportions (eye about 1% of body length, a little over 6% of it back from the snout tip) are from memory of published body measurements, not from a source read for this work.
+- Photographs could not be used as references: image search returns titles to the builder, not pictures. The comparison was against written anatomy and measurements only.
+- The exported GLB still carries painted eyes in its vertex colours; sockets and rims are in its geometry, the living eye is not.
+- A flesh primitive with a sharp blend (k below about 0.5) makes the surface projection overshoot. Eye mounds therefore use a soft one; the knobs under bead and facet eyes still use 0.32 and are hidden by the eye that sits on them.
 
 ## Motion lab
 
