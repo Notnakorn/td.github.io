@@ -92,6 +92,7 @@ The cats (tiger, lion, leopard, jaguar, cheetah, panther, cat) no longer have a 
 - **Lips and lining** are painted from the two lip planes: a dark band along each edge, wet pink between them, darker toward the throat. No fur grows there.
 - **Teeth and tongue** are separate rigid pieces carried by the skull or the jaw: 3 incisors, a canine and 3 cheek teeth a side, above and below, as in a cat. Anything that has passed the opposite lip is clipped, so nothing shows through a closed mouth.
 - **Paint** follows the skull: white whisker pads, chin, cheeks and brow patches; dark arcs centred on the nose, which cross the forehead as fine bars and run down the cheeks as broader lines (striped cats only; spotted and plain cats keep their coat); rows of whisker spots; a trapezoid nose pad with a dark rim; pale ears with a dark edge.
+- **Whiskers** are strands of their own, riding on the head bone: one from every painted spot on the whisker pads (the same grid the paint uses, so each grows out of its spot), the rear ones longest, and a few over each eye. Each is a ribbon that turns to face the camera and tapers to its tip. It is never drawn thinner than about a pixel; where it would be, it fades instead, so whiskers stay fine close up and do not turn to wire from far away.
 - **Motion.** `M.mouth(t)` gives the opening from 0 to 1: shut most of the time, a yawn every eleven seconds or so, a pant when running hard. The Motion tab has a Roar button and a slider that holds the mouth open.
 
 Where the tiger's numbers come from:
@@ -103,12 +104,22 @@ Where the tiger's numbers come from:
 Limits:
 
 - Only the cats have this. Every other animal still has the old capsule head with a painted mouth line. The designer grammar cannot describe a skull yet.
-- No whiskers. No snarl, lip curl or nose wrinkle: the mouth only opens and shuts.
+- No snarl, lip curl or nose wrinkle: the mouth only opens and shuts. Whiskers tremble a little but do not sweep forward or back.
 - The mesh is about 1.7 cm per cell on a tiger, so lips and nose are soft shapes; the crisp parts are painted.
 - The roof of the mouth bulges down where a real palate arches up, which shows only from below.
 - With several heads, only the first gets lips and face paint; all get teeth.
-- The exported GLB carries the jaw bone and its animation, and the face paint in its vertex colours, but not the teeth or tongue.
+- The exported GLB carries the jaw bone and its animation, and the face paint in its vertex colours, but not the teeth, tongue or whiskers.
 - All checked on stills from a software renderer. Not seen on a real phone or in motion.
+
+### Three ways a detail gets in
+
+- **Shape, in the mesh:** anything a few mesh cells across or more (about 2 cm on a tiger): skull, jaw, muscles.
+- **Paint, in the shader:** anything flat. It is computed per pixel in the animal's own coordinates, so it is sharp at any zoom whatever the mesh: stripes, whisker spots, lips, the nose pad, the eye between its lids.
+- **A piece of its own, riding on a bone:** anything thin or hard that the mesh cannot hold: teeth, tongue, whiskers. Claws, quills, antennae and eyelashes would go the same way.
+
+### A built body
+
+The tiger was a barrel in long fur. It now has a short coat (fur length 0.06, down from 0.13), a trunk shaped in five stations (haunch, flank, ribs, chest, shoulders) with a deep chest and a tucked waist, heavier limbs, and three muscle options on a leg: `muscle` (the back of the upper leg), `mass` (the shoulder or haunch, a slab strung from the top of the trunk to the upper leg, which stretches as the leg swings) and `calf` (the swell of the forearm). These are by eye, not measured. The other cats inherit them.
 
 ## Motion lab
 

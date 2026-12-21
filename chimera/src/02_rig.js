@@ -71,7 +71,7 @@ CH.buildRig = function (body) {
       spots.push({ c: Pt(ns.x + ns.r * .5, ns.y - ns.r * .12, sd * ns.r * .52), r: ns.r * L * .26 });
     }
     const F = { hI, hb, jb, L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
-      nose: [...Pt(ns.x, ns.y, 0), ns.r * L], pad: pd ? [...Pt(pd.x, pd.y, 0), pd.r * L, pd.z * L] : null, ear: H.ear ? (() => { const er = H.ear, rY = H.r * (H.asp ?? 1); return [(L * (er.at ?? .28) - er.len * .05) / L, (rY * (er.up ?? .75) + er.len * .6) / L, (H.r * (er.side ?? .62) + er.len * .25) / L, (er.w + er.len * .4) / L]; })() : null, eyeX: (K.eyeX ?? .6) * L, paint: K.paint || null };
+      nose: [...Pt(ns.x, ns.y, 0), ns.r * L], pad: pd ? [...Pt(pd.x, pd.y, 0), pd.r * L, pd.z * L] : null, padF: pd ? [pd.x, pd.y, pd.z, pd.r] : null, whisk: K.whiskers || null, ear: H.ear ? (() => { const er = H.ear, rY = H.r * (H.asp ?? 1); return [(L * (er.at ?? .28) - er.len * .05) / L, (rY * (er.up ?? .75) + er.len * .6) / L, (H.r * (er.side ?? .62) + er.len * .25) / L, (er.w + er.len * .4) / L]; })() : null, eyeX: (K.eyeX ?? .6) * L, paint: K.paint || null };
     faces.push(F);
     // teeth and tongue: rigid pieces carried by the skull or the jaw, set along the two lip planes
     const T = K.teeth;
@@ -282,6 +282,11 @@ CH.buildRig = function (body) {
           }
         }
         if (L.muscle) cap(bs[0], add(mix3(hz, knee, .08), mul(pole, -L.r[0] * .25)), add(mix3(hz, knee, .6), mul(pole, -L.r[1] * .3)), L.r[0] * L.muscle, L.r[1] * 1.05, { asp: .8, u: n0, part: part(), reg: 4, s: sS, tA: 0, tB: .3, flex: 1.4, limb: idx, fur: L.fur ?? .8 });
+        // A built animal shows its muscles. mass: the shoulder or haunch, a slab strung from the top of the trunk down to the upper leg,
+        // which stretches and slides as the leg swings (two bones: trunk and leg). calf: the swell of the forearm or lower thigh below the joint.
+        if (L.mass) { const top = add(add(sp, mul(up, rH * (L.massUp ?? (fore ? .5 : .28)))), add(mul(zs, L.hipW * rW * .8), mul(fw, (fore ? -1 : 1) * rW * .2)));
+          cap(ab, top, mix3(hz, knee, .25), L.r[0] * L.mass * .7, L.r[0] * L.mass, { b2: bs[0], asp: .55, u: zs, part: part(), reg: 0, s: sS, flex: 1.2, limb: idx, fine: 1 }); }
+        if (L.calf) cap(bs[1], add(mix3(knee, ankle, .1), mul(pole, -L.r[1] * .22)), mix3(knee, ankle, .55), L.r[1] * L.calf, L.r[2] * 1.02, { asp: .85, u: n0, part: part(), reg: 4, s: sS, tA: .3, tB: .5, flex: 1, limb: idx, fur: (L.fur ?? .8) * .7, fine: 1 });
         const lim = { kind: 'leg', side, spec: L, attach: ab, hip: hz, bones: bs, home: ball, rad, pole, lens: [lA, lB, l3, l4], a, station: stations.indexOf(st), hipY: hz[1], ankleY: ankle[1], d0: Math.atan2(dot(sub(hz, ball), rad), hz[1] - ball[1]) };
         limbs.push(lim); st.legs.push(idx);
       } else if (L.kind === 'arm') {
@@ -359,7 +364,23 @@ CH.buildRig = function (body) {
     for (const e of lids) { const n = grad(madd(e.c, e.dir, e.r * .25)), c = dot(n, e.dir), lim = Math.cos(.3);   // the opening may lean at most 17 degrees out of the skin it lies in
       if (c < lim) { const t = norm(madd(e.dir, n, -c)), a = .3; e.dir = norm(add(mul(n, Math.cos(a)), mul(t, Math.sin(a)))); } }
     for (const e of lids) if (e.kind === 'lidded' && e.set > 0) { const s = madd(e.c, e.dir, e.r * .25), sg = e.r * 1.5; e.dip = e.r * (e.set * 1.6 + .12); dm.push([s[0], s[1], s[2], 1 / (sg * sg), e.dip, e.bone]); }
-    CH.setDimples(null); if (dm.length > 8) dm.length = 8; }
+    CH.setDimples(null); if (dm.length > 8) dm.length = 8;
+    // Whiskers. Far too thin for the mesh, so each is a strand of its own riding on the head: one from every painted spot on the
+    // whisker pads (the same grid the paint uses), the rear ones longest, and a few over each eye. Each root is found on the skin by
+    // walking in from outside.
+    for (const F of faces) { const W = F.whisk, pc = F.padF; if (!W || !pc) continue; const L = F.L, at = (fx, fy, fz) => add(add(madd(F.O, F.X, fx * L), mul(F.Y, fy * L)), mul(F.Z, fz * L));
+      const root = (p, dir) => { let q = p.slice(), n = 0, d = f(q); while (d > 0 && n++ < 80) { q = madd(q, dir, Math.max(d * .8, L * .004)); d = f(q); } return q; }, rnd = k => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+      const H = F.hairs = [], droop = norm(add(mul(F.X, -.45), mul(F.Y, -.9)));
+      for (const sd of [-1, 1]) {
+        for (let row = -1; row <= 1; row++) { const odd = Math.abs(row) % 2, fy = pc[1] + row / 30;
+          for (let k = Math.ceil((pc[0] - pc[3] * .72) * 28 - .5 + .5 * odd); k < 99; k++) { const fx = (k + .5 - .5 * odd) / 28; if (fx > pc[0] + pc[3] * .52) break;
+            const p = root(at(fx, fy, sd * (pc[2] + pc[3] * 1.8)), mul(F.Z, -sd)), back = clamp((pc[0] + pc[3] * .52 - fx) / (pc[3] * 1.24), 0, 1), j = rnd(H.length * 3.1 + 1);
+            H.push({ bone: F.hb, p, d: norm(add(add(mul(F.Z, sd), mul(F.X, .3 - .7 * back + (j - .5) * .15)), mul(F.Y, row * .2 - .08 + (rnd(H.length * 7.7) - .5) * .12))), len: L * (W.len ?? .42) * (.4 + .6 * back) * (1 - .1 * Math.abs(row)) * (.9 + .2 * j), bend: droop, curl: .2 + .1 * j, r: L * (W.r ?? .0026), ph: j, hI: F.hI }); } }
+        const e0 = eyes.find(e => e.bone === F.hb && e.c[2] * sd * F.Z[2] > 0) || eyes.find(e => e.bone === F.hb);
+        if (e0 && (W.brow ?? 3)) { const de = sub(e0.c, F.O), ex = dot(de, F.X) / L, ey = dot(de, F.Y) / L, ez = Math.abs(dot(de, F.Z)) / L;
+          for (let i = 0; i < (W.brow ?? 3); i++) { const j = rnd(i * 5.3 + 2 + sd), p = root(at(ex - .035 + i * .022, ey + .5, sd * (ez - .01 + i * .012)), mul(F.Y, -1));
+            H.push({ bone: F.hb, p, d: norm(add(add(mul(F.Y, .7), mul(F.Z, sd * (.8 + .2 * i))), mul(F.X, -.1 - .25 * i))), len: L * (W.len ?? .42) * (.2 + .08 * j), bend: norm(add(mul(F.X, -.6), mul(F.Z, sd * .6))), curl: .3, r: L * (W.r ?? .0026) * .8, ph: j, hI: F.hI }); } } } }
+    }
   return rig;
 };
 
@@ -367,6 +388,7 @@ CH.buildRig = function (body) {
 CH.fit = function (rig, nodeBudget, vertBudget) {
   const P = rig.P, K0 = rig.K0; let vol = 0, area = 0, rmin = 1e9;
   for (let i = 0; i < rig.nP; i++) {
+    if (rig.meta[i].fine) continue;   // small shapes bedded in larger flesh add detail, not surface to budget for
     const o = i * PS, [lo, hi] = primBounds(P, o, K0, 0, 3.2); vol += (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]);
     if (P[o + 15] > .5) { const ab = [P[o + 4] - P[o], P[o + 5] - P[o + 1], P[o + 6] - P[o + 2]], ac = [P[o + 8] - P[o], P[o + 9] - P[o + 1], P[o + 10] - P[o + 2]]; area += vlen(cross(ab, ac)); }
     else { const l = Math.hypot(P[o + 4] - P[o], P[o + 5] - P[o + 1], P[o + 6] - P[o + 2]), r = (P[o + 3] + P[o + 7]) / 2, a = (P[o + 11] + P[o + 12]) / 2; area += Math.PI * r * (1 + a) * (l + r); if (!rig.meta[i].thin && !rig.meta[i].fine && rig.meta[i].mat !== 2) rmin = Math.min(rmin, Math.max(P[o + 3], P[o + 7]) * Math.min(1, a)); }

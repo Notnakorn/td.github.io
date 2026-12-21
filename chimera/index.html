@@ -502,7 +502,7 @@ CH.buildRig = function (body) {
       spots.push({ c: Pt(ns.x + ns.r * .5, ns.y - ns.r * .12, sd * ns.r * .52), r: ns.r * L * .26 });
     }
     const F = { hI, hb, jb, L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
-      nose: [...Pt(ns.x, ns.y, 0), ns.r * L], pad: pd ? [...Pt(pd.x, pd.y, 0), pd.r * L, pd.z * L] : null, ear: H.ear ? (() => { const er = H.ear, rY = H.r * (H.asp ?? 1); return [(L * (er.at ?? .28) - er.len * .05) / L, (rY * (er.up ?? .75) + er.len * .6) / L, (H.r * (er.side ?? .62) + er.len * .25) / L, (er.w + er.len * .4) / L]; })() : null, eyeX: (K.eyeX ?? .6) * L, paint: K.paint || null };
+      nose: [...Pt(ns.x, ns.y, 0), ns.r * L], pad: pd ? [...Pt(pd.x, pd.y, 0), pd.r * L, pd.z * L] : null, padF: pd ? [pd.x, pd.y, pd.z, pd.r] : null, whisk: K.whiskers || null, ear: H.ear ? (() => { const er = H.ear, rY = H.r * (H.asp ?? 1); return [(L * (er.at ?? .28) - er.len * .05) / L, (rY * (er.up ?? .75) + er.len * .6) / L, (H.r * (er.side ?? .62) + er.len * .25) / L, (er.w + er.len * .4) / L]; })() : null, eyeX: (K.eyeX ?? .6) * L, paint: K.paint || null };
     faces.push(F);
     // teeth and tongue: rigid pieces carried by the skull or the jaw, set along the two lip planes
     const T = K.teeth;
@@ -713,6 +713,11 @@ CH.buildRig = function (body) {
           }
         }
         if (L.muscle) cap(bs[0], add(mix3(hz, knee, .08), mul(pole, -L.r[0] * .25)), add(mix3(hz, knee, .6), mul(pole, -L.r[1] * .3)), L.r[0] * L.muscle, L.r[1] * 1.05, { asp: .8, u: n0, part: part(), reg: 4, s: sS, tA: 0, tB: .3, flex: 1.4, limb: idx, fur: L.fur ?? .8 });
+        // A built animal shows its muscles. mass: the shoulder or haunch, a slab strung from the top of the trunk down to the upper leg,
+        // which stretches and slides as the leg swings (two bones: trunk and leg). calf: the swell of the forearm or lower thigh below the joint.
+        if (L.mass) { const top = add(add(sp, mul(up, rH * (L.massUp ?? (fore ? .5 : .28)))), add(mul(zs, L.hipW * rW * .8), mul(fw, (fore ? -1 : 1) * rW * .2)));
+          cap(ab, top, mix3(hz, knee, .25), L.r[0] * L.mass * .7, L.r[0] * L.mass, { b2: bs[0], asp: .55, u: zs, part: part(), reg: 0, s: sS, flex: 1.2, limb: idx, fine: 1 }); }
+        if (L.calf) cap(bs[1], add(mix3(knee, ankle, .1), mul(pole, -L.r[1] * .22)), mix3(knee, ankle, .55), L.r[1] * L.calf, L.r[2] * 1.02, { asp: .85, u: n0, part: part(), reg: 4, s: sS, tA: .3, tB: .5, flex: 1, limb: idx, fur: (L.fur ?? .8) * .7, fine: 1 });
         const lim = { kind: 'leg', side, spec: L, attach: ab, hip: hz, bones: bs, home: ball, rad, pole, lens: [lA, lB, l3, l4], a, station: stations.indexOf(st), hipY: hz[1], ankleY: ankle[1], d0: Math.atan2(dot(sub(hz, ball), rad), hz[1] - ball[1]) };
         limbs.push(lim); st.legs.push(idx);
       } else if (L.kind === 'arm') {
@@ -790,7 +795,23 @@ CH.buildRig = function (body) {
     for (const e of lids) { const n = grad(madd(e.c, e.dir, e.r * .25)), c = dot(n, e.dir), lim = Math.cos(.3);   // the opening may lean at most 17 degrees out of the skin it lies in
       if (c < lim) { const t = norm(madd(e.dir, n, -c)), a = .3; e.dir = norm(add(mul(n, Math.cos(a)), mul(t, Math.sin(a)))); } }
     for (const e of lids) if (e.kind === 'lidded' && e.set > 0) { const s = madd(e.c, e.dir, e.r * .25), sg = e.r * 1.5; e.dip = e.r * (e.set * 1.6 + .12); dm.push([s[0], s[1], s[2], 1 / (sg * sg), e.dip, e.bone]); }
-    CH.setDimples(null); if (dm.length > 8) dm.length = 8; }
+    CH.setDimples(null); if (dm.length > 8) dm.length = 8;
+    // Whiskers. Far too thin for the mesh, so each is a strand of its own riding on the head: one from every painted spot on the
+    // whisker pads (the same grid the paint uses), the rear ones longest, and a few over each eye. Each root is found on the skin by
+    // walking in from outside.
+    for (const F of faces) { const W = F.whisk, pc = F.padF; if (!W || !pc) continue; const L = F.L, at = (fx, fy, fz) => add(add(madd(F.O, F.X, fx * L), mul(F.Y, fy * L)), mul(F.Z, fz * L));
+      const root = (p, dir) => { let q = p.slice(), n = 0, d = f(q); while (d > 0 && n++ < 80) { q = madd(q, dir, Math.max(d * .8, L * .004)); d = f(q); } return q; }, rnd = k => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+      const H = F.hairs = [], droop = norm(add(mul(F.X, -.45), mul(F.Y, -.9)));
+      for (const sd of [-1, 1]) {
+        for (let row = -1; row <= 1; row++) { const odd = Math.abs(row) % 2, fy = pc[1] + row / 30;
+          for (let k = Math.ceil((pc[0] - pc[3] * .72) * 28 - .5 + .5 * odd); k < 99; k++) { const fx = (k + .5 - .5 * odd) / 28; if (fx > pc[0] + pc[3] * .52) break;
+            const p = root(at(fx, fy, sd * (pc[2] + pc[3] * 1.8)), mul(F.Z, -sd)), back = clamp((pc[0] + pc[3] * .52 - fx) / (pc[3] * 1.24), 0, 1), j = rnd(H.length * 3.1 + 1);
+            H.push({ bone: F.hb, p, d: norm(add(add(mul(F.Z, sd), mul(F.X, .3 - .7 * back + (j - .5) * .15)), mul(F.Y, row * .2 - .08 + (rnd(H.length * 7.7) - .5) * .12))), len: L * (W.len ?? .42) * (.4 + .6 * back) * (1 - .1 * Math.abs(row)) * (.9 + .2 * j), bend: droop, curl: .2 + .1 * j, r: L * (W.r ?? .0026), ph: j, hI: F.hI }); } }
+        const e0 = eyes.find(e => e.bone === F.hb && e.c[2] * sd * F.Z[2] > 0) || eyes.find(e => e.bone === F.hb);
+        if (e0 && (W.brow ?? 3)) { const de = sub(e0.c, F.O), ex = dot(de, F.X) / L, ey = dot(de, F.Y) / L, ez = Math.abs(dot(de, F.Z)) / L;
+          for (let i = 0; i < (W.brow ?? 3); i++) { const j = rnd(i * 5.3 + 2 + sd), p = root(at(ex - .035 + i * .022, ey + .5, sd * (ez - .01 + i * .012)), mul(F.Y, -1));
+            H.push({ bone: F.hb, p, d: norm(add(add(mul(F.Y, .7), mul(F.Z, sd * (.8 + .2 * i))), mul(F.X, -.1 - .25 * i))), len: L * (W.len ?? .42) * (.2 + .08 * j), bend: norm(add(mul(F.X, -.6), mul(F.Z, sd * .6))), curl: .3, r: L * (W.r ?? .0026) * .8, ph: j, hI: F.hI }); } } } }
+    }
   return rig;
 };
 
@@ -798,6 +819,7 @@ CH.buildRig = function (body) {
 CH.fit = function (rig, nodeBudget, vertBudget) {
   const P = rig.P, K0 = rig.K0; let vol = 0, area = 0, rmin = 1e9;
   for (let i = 0; i < rig.nP; i++) {
+    if (rig.meta[i].fine) continue;   // small shapes bedded in larger flesh add detail, not surface to budget for
     const o = i * PS, [lo, hi] = primBounds(P, o, K0, 0, 3.2); vol += (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]);
     if (P[o + 15] > .5) { const ab = [P[o + 4] - P[o], P[o + 5] - P[o + 1], P[o + 6] - P[o + 2]], ac = [P[o + 8] - P[o], P[o + 9] - P[o + 1], P[o + 10] - P[o + 2]]; area += vlen(cross(ab, ac)); }
     else { const l = Math.hypot(P[o + 4] - P[o], P[o + 5] - P[o + 1], P[o + 6] - P[o + 2]), r = (P[o + 3] + P[o + 7]) / 2, a = (P[o + 11] + P[o + 12]) / 2; area += Math.PI * r * (1 + a) * (l + r); if (!rig.meta[i].thin && !rig.meta[i].fine && rig.meta[i].mat !== 2) rmin = Math.min(rmin, Math.max(P[o + 3], P[o + 7]) * Math.min(1, a)); }
@@ -1993,18 +2015,22 @@ Object.assign(BASES.wolf.body.head.eye, { look: 1.04, tilt: 28, side: .52, fwd: 
 // upper canine 56 mm; a tiger-like skull in PMC3189913 gives the lower jaw 0.64 of the skull's length and the lower canine 0.72 of
 // the upper. From front-on photographs of tigers (AFHQ samples): eye centres 0.40 of the face width apart, each eye 0.12 of it
 // wide, nose pad 0.24, the white muzzle 0.49, and the eye line 0.42 of the way from the crown to the chin.
-BASES.tiger.body.neck.r = [.145, .1];
-BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8,
-  skull: { cran: { x0: .2, x1: .46, y: .075, r: .255, asp: .95 }, cheek: { xb: .3, xf: .65, y: -.03, zb: .27, zf: .215, r: .108 },
-    bridge: { x0: .46, y0: .15, x1: .9, y1: .045, r0: .115, r1: .078 }, brow: { x: .58, y: .175, z: .15, r: .048 },
-    muzzle: { x0: .62, x1: .88, y: -.05, r0: .14, r1: .122, asp: .84, lip: { x0: .66, x1: .87, z: .124, r: .046 } }, pad: { x: .865, y: -.085, z: .082, r: .088 }, nose: { x: .955, y: .0, r: .062 },
+BASES.tiger.body.neck.r = [.142, .104];
+// A tiger is muscle under a short coat: deep chest, tucked waist, heavy forelimbs and haunches. The earlier body was a barrel in long fur.
+Object.assign(BASES.tiger.body.torso, { r: [.136, .138, .152, .17, .158], asp: [1.1, 1.05, 1.14, 1.3, 1.24] });   // haunch, flank, ribs, chest, shoulders
+Object.assign(BASES.tiger.body.limbs[0], { r: [.13, .074, .049, .052, .045], aspT: .7, muscle: 1.05, mass: 1.02, calf: 1.12 }); Object.assign(BASES.tiger.body.limbs[1], { r: [.118, .075, .052, .055, .046], aspT: .74, muscle: 1.0, mass: 1.08, calf: 1.14 });
+Object.assign(BASES.tiger.skin, { furLen: .06, gloss: .52 });
+BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8, fur: .3,
+  skull: { cran: { x0: .2, x1: .46, y: .068, r: .25, asp: .87 }, cheek: { xb: .3, xf: .65, y: -.03, zb: .285, zf: .225, r: .094 },
+    bridge: { x0: .46, y0: .15, x1: .9, y1: .045, r0: .115, r1: .078 }, brow: { x: .58, y: .172, z: .16, r: .05 },
+    muzzle: { x0: .62, x1: .88, y: -.05, r0: .135, r1: .12, asp: .82, lip: { x0: .66, x1: .87, z: .12, r: .046 } }, pad: { x: .865, y: -.085, z: .08, r: .081 }, nose: { x: .955, y: .0, r: .062 },
     hinge: { x: .235, y: -.14, z: .21 }, seam: { x: .905, y: -.18 }, corner: .66, eyeX: .64,
-    jaw: { x0: .31, y0: -.215, x1: .8, y1: -.236, r0: .13, r1: .112, asp: .6, chin: { x: .815, y: -.25, r: .086 }, ramus: .085, lip: { x0: .66, x1: .85, z: .108, r: .042 } }, open: 26, gape: 62,
+    jaw: { x0: .31, y0: -.215, x1: .8, y1: -.236, r0: .13, r1: .112, asp: .6, chin: { x: .815, y: -.248, r: .08 }, ramus: .085, lip: { x0: .66, x1: .85, z: .108, r: .042 } }, open: 26, gape: 62,
     // teeth: [distance along the jaw, half-spacing, height, radius]; a cat has 3 incisors, 1 canine and 3 or 4 cheek teeth a side
     teeth: { upper: { incisors: [[.895, .014, .034, .012], [.89, .04, .036, .012], [.878, .064, .044, .014]], canine: [.83, .112, .147, .033], cheek: [[.72, .135, .044, .03], [.655, .15, .056, .04], [.6, .158, .046, .03]] },
       lower: { incisors: [[.875, .012, .028, .01], [.87, .034, .03, .01], [.86, .055, .034, .011]], canine: [.862, .088, .106, .028], cheek: [[.735, .118, .036, .026], [.675, .13, .046, .034], [.615, .138, .05, .036]] },
       tongue: [.36, .8, .085, .034] },
-    paint: 'tiger' },
+    paint: 'tiger', whiskers: { len: .42, brow: 3 } },
   eye: { r: .0138, fwd: .64, up: .21, side: .435, look: 1.43, tilt: 30, tall: .5, slant: 11 },
   ear: { type: 'round', len: .024, w: .034, out: .45, at: .25, up: .92, side: .74, back: .1 } };
 // A horse's eye is the widest point of its head: it stands on a bony ring at the side of the skull. Opening, cornea and pupil are all
@@ -2441,6 +2467,31 @@ void main() {
   lit += uSunC * pow(max(dot(N, normalize(uSun + V)), 0.), tongue ? 30. : 70.) * (tongue ? .2 : .45) * sh;
   o = vec4(tone(lit), 1.);
 }`;
+// Whiskers: each a ribbon that always faces the camera, tapering to its tip. It is never drawn thinner than about a pixel; when it
+// would be, it fades instead, so whiskers stay fine close up and do not turn into wire from far away.
+const VS_HAIR = `#version 300 es
+precision highp float; layout(location=0) in vec3 aP; layout(location=1) in vec3 aT; layout(location=2) in vec4 aS;   // aS: side, distance along 0-1, a random phase, radius
+uniform mat4 uVP; uniform mat3 uHD; uniform vec3 uHH, uHh; uniform vec4 uVw;   // uVw: viewport in pixels, time, pixels per unit at distance 1
+out vec3 vK;
+void main() { float u = aS.y; vec3 w = uHH + uHD * (aP - uHh), t = uHD * aT;
+  w += uHD * vec3(0., 1., 0.) * (sin(uVw.z * 1.9 + aS.z * 6.28) * .5 + sin(uVw.z * 6.3 + aS.z * 40.) * .2) * u * u * aS.w * 6.;   // the tips tremble a little
+  vec4 c0 = uVP * vec4(w, 1.), c1 = uVP * vec4(w + t * .002, 1.); vec2 dir = (c1.xy / c1.w - c0.xy / c0.w) * uVw.xy; dir = normalize(dir + vec2(1e-6, 0.)); vec2 nr = vec2(-dir.y, dir.x);
+  float tp = 1. - .85 * u * u, px = aS.w * tp * uVw.w / max(c0.w, 1e-4), wpx = max(px, .7 * (.55 + .45 * tp));
+  c0.xy += nr * aS.x * wpx / uVw.xy * 2. * c0.w; gl_Position = c0; vK = vec3(aS.x, u, clamp(px / wpx, .0, 1.)); }`;
+const FS_HAIR = `#version 300 es
+precision highp float; in vec3 vK; out vec4 o; uniform vec3 uSunC, uSkyC, uHC;
+void main() { float a = (1. - smoothstep(.55, 1., abs(vK.x))) * (1. - smoothstep(.93, 1., vK.y)) * mix(.5, 1., vK.z);
+  vec3 c = mix(uHC * .25, uHC, smoothstep(.0, .12, vK.y)) * (uSunC * .55 + uSkyC * .75); c = c / (c + .55) * 1.45;
+  o = vec4(pow(clamp(c, 0., 1.), vec3(1. / 2.2)), a); }`;
+const hairMesh = rig => { const V = [], I = [], ranges = [];
+  (rig.faces || []).forEach(F => { const i0 = I.length;
+    for (const h of F.hairs || []) { const n = 10, v0 = V.length / 10; let prev = h.p;
+      for (let i = 0; i <= n; i++) { const u = i / n, b = h.curl * h.len * u * u, p = [h.p[0] + h.d[0] * h.len * u + h.bend[0] * b, h.p[1] + h.d[1] * h.len * u + h.bend[1] * b, h.p[2] + h.d[2] * h.len * u + h.bend[2] * b];
+        const t = [h.d[0] + h.bend[0] * 2 * h.curl * u, h.d[1] + h.bend[1] * 2 * h.curl * u, h.d[2] + h.bend[2] * 2 * h.curl * u];
+        for (const sd of [-1, 1]) V.push(p[0], p[1], p[2], t[0], t[1], t[2], sd, u, h.ph, h.r); }
+      for (let i = 0; i < n; i++) { const a = v0 + i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    ranges.push([i0, I.length - i0]); });
+  return { V: new Float32Array(V), I: new Uint16Array(I), ranges }; };
 // The mesh for them, in rest space: each tooth a tapered, slightly curved peg with an oval section; the tongue a low dome on the jaw's floor.
 const toothMesh = rig => {
   const V = [], I = [], ranges = [], TAU = Math.PI * 2, n3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -2772,6 +2823,7 @@ CH.createRenderer = function (canvas, opt) {
   const pBody = prog(V(VS_BODY), V(FS_BODY)), pMain = pBody, pDepth = prog(V(VS_BODY), FS_DEPTH), pGround = prog(VS_GROUND, FS_GROUND), pSky = prog(VS_SKY, FS_SKY), pLine = prog(VS_LINE, FS_LINE), pDust = prog(VS_DUST, FS_DUST);
   const pEye = prog(VS_EYE, FS_EYE), ball = gl.createVertexArray(); let ballN = 0;
   const pTooth = prog(VS_TOOTH, FS_TOOTH), toothVao = gl.createVertexArray(), toothVB = gl.createBuffer(), toothIB = gl.createBuffer(); let tooth = null;
+  const pHair = prog(VS_HAIR, FS_HAIR), hairVao = gl.createVertexArray(), hairVB = gl.createBuffer(), hairIB = gl.createBuffer(); let hair = null;
   { const P = [], I = [], A = 16, B = 10; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const th = Math.PI * j / B, ph = 2 * Math.PI * i / A; P.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)); }
     for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; I.push(a, a + 1, b, a + 1, b + 1, b); } ballN = I.length;
     gl.bindVertexArray(ball); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
@@ -2855,7 +2907,10 @@ CH.createRenderer = function (canvas, opt) {
         Object.assign(R.skin, P ? { FaceO: F.O, FaceX: F.X, FaceY: F.Y, FaceK: [F.ear ? F.ear[2] : 0, F.L, ef[0], ef[1]], FaceE: [ef[2], F.ear ? F.ear[0] : 0, F.ear ? F.ear[1] : 0, sk.pattern === 'stripes' ? (sk.contrast ?? 1) : 0],   /* bars and eye lines only on a striped cat */ NoseP: F.nose, PadP: pc } : { FaceO: Z3, FaceX: [1, 0, 0], FaceY: [0, 1, 0], FaceK: Z4, FaceE: Z4, NoseP: [0, 0, 0, 1], PadP: [0, 0, 0, 1] }); }
       const tm = F ? toothMesh(rig) : null; tooth = null;
       if (tm && tm.I.length) { gl.bindVertexArray(toothVao); gl.bindBuffer(gl.ARRAY_BUFFER, toothVB); gl.bufferData(gl.ARRAY_BUFFER, tm.V, gl.STATIC_DRAW); for (let k = 0; k < 3; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 3, gl.FLOAT, false, 36, k * 12); }
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, toothIB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tm.I, gl.STATIC_DRAW); gl.bindVertexArray(null); tooth = tm; } }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, toothIB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tm.I, gl.STATIC_DRAW); gl.bindVertexArray(null); tooth = tm; }
+      const hm = F ? hairMesh(rig) : null; hair = null;
+      if (hm && hm.I.length) { gl.bindVertexArray(hairVao); gl.bindBuffer(gl.ARRAY_BUFFER, hairVB); gl.bufferData(gl.ARRAY_BUFFER, hm.V, gl.STATIC_DRAW); [[3, 0], [3, 12], [4, 24]].forEach(([n, off], k) => { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, n, gl.FLOAT, false, 40, off); });
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, hairIB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, hm.I, gl.STATIC_DRAW); gl.bindVertexArray(null); hair = hm; hair.col = lin(sk.whisker || '#f3efe6'); } }
     R.skin.spot = new Float32Array(32); spn.forEach((e, i) => R.skin.spot.set([...e.c, e.r], i * 4)); R.skin.nSpot = spn.length;
     R.skin.mouP = new Float32Array(16); R.skin.mouN = new Float32Array(16); R.skin.mouA = new Float32Array(16); mo.forEach((e, i) => { R.skin.mouP.set([...e.p, e.from], i * 4); R.skin.mouN.set([...e.n, e.to], i * 4); R.skin.mouA.set([...e.ax, g * .045], i * 4); }); R.skin.nMou = mo.length;
   };
@@ -2965,6 +3020,13 @@ CH.createRenderer = function (canvas, opt) {
     }
     if (dbg === 0 && sk.furLen > 0 && R.shells > 0) { const F = furProg(); bindBody(0, common, light, { Phase: st.phase, Time: st.time, Alpha: 1, Bake: 0 }, water, F); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);   /* outward faces only: the far side is hidden behind the body anyway */ for (let i = 1; i <= R.shells; i++) drawBody(F, VP, i / R.shells); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.useProgram(pBody.p); }
     gl.disable(gl.BLEND);
+    if (dbg < 2 && hair && cur.rig.D && cur.rig.faces) { const rig = cur.rig;   // whiskers last, over the fur they grow out of
+      gl.useProgram(pHair.p); gl.uniformMatrix4fv(pHair.u.uVP, false, VP); set(pHair, light); gl.uniform3fv(pHair.u.uHC, hair.col); gl.uniform4f(pHair.u.uVw, W, H, st.time || 0, H * .5 / Math.tan(c.fov / 2));
+      gl.bindVertexArray(hairVao); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      rig.faces.forEach((F, i) => { const Dh = rig.D[F.hb]; if (!Dh || !hair.ranges[i] || !hair.ranges[i][1]) return; gl.uniformMatrix3fv(pHair.u.uHD, false, Dh); gl.uniform3fv(pHair.u.uHH, rig.Hd[F.hb]); gl.uniform3fv(pHair.u.uHh, rig.bones[F.hb].head);
+        gl.drawElements(gl.TRIANGLES, hair.ranges[i][1], gl.UNSIGNED_SHORT, hair.ranges[i][0] * 2); });
+      gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);
+    }
     if (R.wire && !ghost) { gl.bindVertexArray(cur.wv); set(pBody, { Alpha: .5 }); seti(pBody, { Debug: 1 }); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_ALPHA); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); set(pBody, { VP, Shell: 0 }); gl.drawElements(gl.LINES, cur.nLine, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.BLEND); }
     // dust / plankton gives the eye something that moves at ground speed
     if (water) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.useProgram(pDust.p); const bx = cur.rad * 5; set(pDust, { VP, Cen: c.tgt, Box: [bx, bx * .6, bx], Px: H * .012 * cur.rad, Col: [.5, .75, .8] }); gl.uniform2fv(pDust.u.uOff, R.off); gl.bindVertexArray(dustVao); gl.drawArrays(gl.POINTS, 0, ND); gl.depthMask(true); gl.disable(gl.BLEND); }

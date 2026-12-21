@@ -232,6 +232,31 @@ void main() {
   lit += uSunC * pow(max(dot(N, normalize(uSun + V)), 0.), tongue ? 30. : 70.) * (tongue ? .2 : .45) * sh;
   o = vec4(tone(lit), 1.);
 }`;
+// Whiskers: each a ribbon that always faces the camera, tapering to its tip. It is never drawn thinner than about a pixel; when it
+// would be, it fades instead, so whiskers stay fine close up and do not turn into wire from far away.
+const VS_HAIR = `#version 300 es
+precision highp float; layout(location=0) in vec3 aP; layout(location=1) in vec3 aT; layout(location=2) in vec4 aS;   // aS: side, distance along 0-1, a random phase, radius
+uniform mat4 uVP; uniform mat3 uHD; uniform vec3 uHH, uHh; uniform vec4 uVw;   // uVw: viewport in pixels, time, pixels per unit at distance 1
+out vec3 vK;
+void main() { float u = aS.y; vec3 w = uHH + uHD * (aP - uHh), t = uHD * aT;
+  w += uHD * vec3(0., 1., 0.) * (sin(uVw.z * 1.9 + aS.z * 6.28) * .5 + sin(uVw.z * 6.3 + aS.z * 40.) * .2) * u * u * aS.w * 6.;   // the tips tremble a little
+  vec4 c0 = uVP * vec4(w, 1.), c1 = uVP * vec4(w + t * .002, 1.); vec2 dir = (c1.xy / c1.w - c0.xy / c0.w) * uVw.xy; dir = normalize(dir + vec2(1e-6, 0.)); vec2 nr = vec2(-dir.y, dir.x);
+  float tp = 1. - .85 * u * u, px = aS.w * tp * uVw.w / max(c0.w, 1e-4), wpx = max(px, .7 * (.55 + .45 * tp));
+  c0.xy += nr * aS.x * wpx / uVw.xy * 2. * c0.w; gl_Position = c0; vK = vec3(aS.x, u, clamp(px / wpx, .0, 1.)); }`;
+const FS_HAIR = `#version 300 es
+precision highp float; in vec3 vK; out vec4 o; uniform vec3 uSunC, uSkyC, uHC;
+void main() { float a = (1. - smoothstep(.55, 1., abs(vK.x))) * (1. - smoothstep(.93, 1., vK.y)) * mix(.5, 1., vK.z);
+  vec3 c = mix(uHC * .25, uHC, smoothstep(.0, .12, vK.y)) * (uSunC * .55 + uSkyC * .75); c = c / (c + .55) * 1.45;
+  o = vec4(pow(clamp(c, 0., 1.), vec3(1. / 2.2)), a); }`;
+const hairMesh = rig => { const V = [], I = [], ranges = [];
+  (rig.faces || []).forEach(F => { const i0 = I.length;
+    for (const h of F.hairs || []) { const n = 10, v0 = V.length / 10; let prev = h.p;
+      for (let i = 0; i <= n; i++) { const u = i / n, b = h.curl * h.len * u * u, p = [h.p[0] + h.d[0] * h.len * u + h.bend[0] * b, h.p[1] + h.d[1] * h.len * u + h.bend[1] * b, h.p[2] + h.d[2] * h.len * u + h.bend[2] * b];
+        const t = [h.d[0] + h.bend[0] * 2 * h.curl * u, h.d[1] + h.bend[1] * 2 * h.curl * u, h.d[2] + h.bend[2] * 2 * h.curl * u];
+        for (const sd of [-1, 1]) V.push(p[0], p[1], p[2], t[0], t[1], t[2], sd, u, h.ph, h.r); }
+      for (let i = 0; i < n; i++) { const a = v0 + i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    ranges.push([i0, I.length - i0]); });
+  return { V: new Float32Array(V), I: new Uint16Array(I), ranges }; };
 // The mesh for them, in rest space: each tooth a tapered, slightly curved peg with an oval section; the tongue a low dome on the jaw's floor.
 const toothMesh = rig => {
   const V = [], I = [], ranges = [], TAU = Math.PI * 2, n3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -563,6 +588,7 @@ CH.createRenderer = function (canvas, opt) {
   const pBody = prog(V(VS_BODY), V(FS_BODY)), pMain = pBody, pDepth = prog(V(VS_BODY), FS_DEPTH), pGround = prog(VS_GROUND, FS_GROUND), pSky = prog(VS_SKY, FS_SKY), pLine = prog(VS_LINE, FS_LINE), pDust = prog(VS_DUST, FS_DUST);
   const pEye = prog(VS_EYE, FS_EYE), ball = gl.createVertexArray(); let ballN = 0;
   const pTooth = prog(VS_TOOTH, FS_TOOTH), toothVao = gl.createVertexArray(), toothVB = gl.createBuffer(), toothIB = gl.createBuffer(); let tooth = null;
+  const pHair = prog(VS_HAIR, FS_HAIR), hairVao = gl.createVertexArray(), hairVB = gl.createBuffer(), hairIB = gl.createBuffer(); let hair = null;
   { const P = [], I = [], A = 16, B = 10; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const th = Math.PI * j / B, ph = 2 * Math.PI * i / A; P.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)); }
     for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; I.push(a, a + 1, b, a + 1, b + 1, b); } ballN = I.length;
     gl.bindVertexArray(ball); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
@@ -646,7 +672,10 @@ CH.createRenderer = function (canvas, opt) {
         Object.assign(R.skin, P ? { FaceO: F.O, FaceX: F.X, FaceY: F.Y, FaceK: [F.ear ? F.ear[2] : 0, F.L, ef[0], ef[1]], FaceE: [ef[2], F.ear ? F.ear[0] : 0, F.ear ? F.ear[1] : 0, sk.pattern === 'stripes' ? (sk.contrast ?? 1) : 0],   /* bars and eye lines only on a striped cat */ NoseP: F.nose, PadP: pc } : { FaceO: Z3, FaceX: [1, 0, 0], FaceY: [0, 1, 0], FaceK: Z4, FaceE: Z4, NoseP: [0, 0, 0, 1], PadP: [0, 0, 0, 1] }); }
       const tm = F ? toothMesh(rig) : null; tooth = null;
       if (tm && tm.I.length) { gl.bindVertexArray(toothVao); gl.bindBuffer(gl.ARRAY_BUFFER, toothVB); gl.bufferData(gl.ARRAY_BUFFER, tm.V, gl.STATIC_DRAW); for (let k = 0; k < 3; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 3, gl.FLOAT, false, 36, k * 12); }
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, toothIB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tm.I, gl.STATIC_DRAW); gl.bindVertexArray(null); tooth = tm; } }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, toothIB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tm.I, gl.STATIC_DRAW); gl.bindVertexArray(null); tooth = tm; }
+      const hm = F ? hairMesh(rig) : null; hair = null;
+      if (hm && hm.I.length) { gl.bindVertexArray(hairVao); gl.bindBuffer(gl.ARRAY_BUFFER, hairVB); gl.bufferData(gl.ARRAY_BUFFER, hm.V, gl.STATIC_DRAW); [[3, 0], [3, 12], [4, 24]].forEach(([n, off], k) => { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, n, gl.FLOAT, false, 40, off); });
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, hairIB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, hm.I, gl.STATIC_DRAW); gl.bindVertexArray(null); hair = hm; hair.col = lin(sk.whisker || '#f3efe6'); } }
     R.skin.spot = new Float32Array(32); spn.forEach((e, i) => R.skin.spot.set([...e.c, e.r], i * 4)); R.skin.nSpot = spn.length;
     R.skin.mouP = new Float32Array(16); R.skin.mouN = new Float32Array(16); R.skin.mouA = new Float32Array(16); mo.forEach((e, i) => { R.skin.mouP.set([...e.p, e.from], i * 4); R.skin.mouN.set([...e.n, e.to], i * 4); R.skin.mouA.set([...e.ax, g * .045], i * 4); }); R.skin.nMou = mo.length;
   };
@@ -756,6 +785,13 @@ CH.createRenderer = function (canvas, opt) {
     }
     if (dbg === 0 && sk.furLen > 0 && R.shells > 0) { const F = furProg(); bindBody(0, common, light, { Phase: st.phase, Time: st.time, Alpha: 1, Bake: 0 }, water, F); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);   /* outward faces only: the far side is hidden behind the body anyway */ for (let i = 1; i <= R.shells; i++) drawBody(F, VP, i / R.shells); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.useProgram(pBody.p); }
     gl.disable(gl.BLEND);
+    if (dbg < 2 && hair && cur.rig.D && cur.rig.faces) { const rig = cur.rig;   // whiskers last, over the fur they grow out of
+      gl.useProgram(pHair.p); gl.uniformMatrix4fv(pHair.u.uVP, false, VP); set(pHair, light); gl.uniform3fv(pHair.u.uHC, hair.col); gl.uniform4f(pHair.u.uVw, W, H, st.time || 0, H * .5 / Math.tan(c.fov / 2));
+      gl.bindVertexArray(hairVao); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      rig.faces.forEach((F, i) => { const Dh = rig.D[F.hb]; if (!Dh || !hair.ranges[i] || !hair.ranges[i][1]) return; gl.uniformMatrix3fv(pHair.u.uHD, false, Dh); gl.uniform3fv(pHair.u.uHH, rig.Hd[F.hb]); gl.uniform3fv(pHair.u.uHh, rig.bones[F.hb].head);
+        gl.drawElements(gl.TRIANGLES, hair.ranges[i][1], gl.UNSIGNED_SHORT, hair.ranges[i][0] * 2); });
+      gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);
+    }
     if (R.wire && !ghost) { gl.bindVertexArray(cur.wv); set(pBody, { Alpha: .5 }); seti(pBody, { Debug: 1 }); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_ALPHA); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); set(pBody, { VP, Shell: 0 }); gl.drawElements(gl.LINES, cur.nLine, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.BLEND); }
     // dust / plankton gives the eye something that moves at ground speed
     if (water) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.useProgram(pDust.p); const bx = cur.rad * 5; set(pDust, { VP, Cen: c.tgt, Box: [bx, bx * .6, bx], Px: H * .012 * cur.rad, Col: [.5, .75, .8] }); gl.uniform2fv(pDust.u.uOff, R.off); gl.bindVertexArray(dustVao); gl.drawArrays(gl.POINTS, 0, ND); gl.depthMask(true); gl.disable(gl.BLEND); }
