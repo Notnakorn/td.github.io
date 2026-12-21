@@ -296,17 +296,20 @@ uniform vec3 uCam, uSun, uSunC, uSkyC, uGndC, uFogC;
 uniform mat4 uLVP; uniform sampler2DShadow uShadow;
 uniform vec4 uC0, uC1, uC2, uC3, uCk, uCe, uCg, uC0b, uCh, uCt, uCb;
 uniform int uSurf, uSurf2, uPat, uDebug, uNEye, uNSpot, uNMou, uGrain, uWater;
-uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
+uniform float uPBreak; uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
 uniform float uPhase, uTime, uShell, uGirth, uBodyN, uLimbN, uSH, uST, uSeg, uFurDen, uEyeGlow, uAlpha, uShadowOn, uWaveN;
 uniform vec4 uEyeC[8], uEyeD[8], uEyeU[8], uEyeS[8], uSpot[8], uMouP[4], uMouN[4], uMouA[4];
 uniform vec4 uMthJ, uMthA, uMthB, uMthF, uMthG, uMthP; uniform vec3 uMthZ;
 uniform vec3 uFaceO, uFaceX, uFaceY; uniform vec4 uFaceK, uFaceE, uNoseP, uPadP;   // a painted face: its frame, head length, where the eye, ear, nose and whisker pad are   // a mouth: hinge + head length, the two lip planes, its corner, reach and width
 uniform vec4 uEyeG[8], uEyeT[8]; uniform vec3 uEyeI; uniform mat3 uEyeM[8];   // the living eye: gaze + ball radius, lid shape, iris colour, head rotation
 ${NOISE}
+float gBreak = 0.;   // how far stripes are broken into shorter marks here: set before pattern() is called
 float pattern(vec3 q, float ax, float dv, out float m2) {
   m2 = 0.; float sc = uPScale;
   if (uPat == 1) { float w = fbm(q * .55 / sc) - .47, a = ax * 1.15 / sc + w * 2.4 * uPWarp + (vnoise(q * 1.7 / sc) - .5) * .5;
-    float st = abs(fract(a) - .5) * 2., wd = .36 + .24 * vnoise(q * .4 + 11.) - .3 * smoothstep(.1, -.7, dv); return 1. - smoothstep(wd - .09, wd + .09, st); }
+    float st = abs(fract(a) - .5) * 2., wd = .36 + .24 * vnoise(q * .4 + 11.) - .3 * smoothstep(.1, -.7, dv), mm = 1. - smoothstep(wd - .09, wd + .09, st);
+    if (gBreak > 0.) mm *= mix(1., smoothstep(.3, .46, vnoise(q * (2.2 / sc) + floor(a) * 7.31)), gBreak);   // each stripe has its own gaps
+    return mm; }
   if (uPat >= 2 && uPat <= 4) { vec3 id; vec2 f = voro(uPat == 4 ? q * .62 / sc + (fbm(q * .9) - .5) * .5 : q * 1.25 / sc, id);
     if (uPat == 4) { m2 = id.y * .35; return smoothstep(.07, .16, f.y - f.x); }
     float r = .2 + .16 * id.x;
@@ -373,8 +376,9 @@ void main() {
   // One coat for body and head. On the neck and head the stripe coordinate is measured from the tip of the nose instead of along the
   // spine, so the very bands that ring the neck bend round the face, and they pack closer as they near it. Far from the nose the two
   // measures agree, so there is no join to hide.
-  float axP = ax;
-  if (uFaceK.y > 0. && reg > .5 && reg < 2.5) { float rh = length(vR - uNoseP.xyz), r1 = uFaceK.y * .6; axP = mix(ax, (rh - 3. * r1 * exp(-rh / r1)) / uGirth, smoothstep(-1.5, -.2, dot(vR - uFaceO, uFaceX) / uFaceK.y)); }
+  float axP = ax; gBreak = uPBreak;
+  if (uFaceK.y > 0. && reg < 2.5) { float Lh = uFaceK.y, rh = length(vR - uNoseP.xyz), r1 = Lh * .75, pk = 7.3 * exp(-rh / r1), wf = 1. - smoothstep(Lh * 2.4, Lh * 4., rh);
+    axP = mix(ax, (rh - r1 * pk) / uGirth, wf); gBreak = mix(uPBreak, max(uPBreak, .85), smoothstep(1., 3.2, pk)); }   // marks sit five times closer at the brow than on the trunk, and get there by steps down the neck and chest
   float m2, m = pattern(q, axP, dv, m2);
   float limb = smoothstep(.03, .14, t);
   m *= mix(1., limb, uLimbOnly);
@@ -662,7 +666,7 @@ CH.createRenderer = function (canvas, opt) {
     const split = sk.split === 'chest' ? (total - (rig.body.tail ? rig.body.tail.len : 0) - T.len * .45) / total : sk.split === 'upper' ? (total - (rig.body.tail ? rig.body.tail.len : 0) - T.len) / total + .004 : typeof sk.split === 'number' ? sk.split : -1;
     const furLen = sk.surface === 'fur' ? (sk.furLen ?? .15) : sk.surface === 'feathers' ? (sk.furLen ?? 0) : 0;
     R.skin = { C0: c4(sk.base), C1: c4(sk.belly || sk.base), C2: c4(sk.pat || '#111111'), C3: c4(sk.pat2, sk.pat2 ? 1 : 0), Ck: c4(sk.keratin || '#3a342c'), Ce: c4(sk.eye || '#c8922e'), Cg: c4(sk.glowC || sk.pat || '#ffffff'), C0b: c4(sk.base2 || sk.base), Ch: c4(sk.head, sk.head ? 1 : 0), Ct: c4(sk.tailC, sk.tailC ? 1 : 0), Cb: c4(sk.bare, sk.bare ? 1 : 0),
-      Surf: SURF_ID[sk.surface] ?? 1, Surf2: SURF_ID[sk.surface2 ?? sk.surface] ?? 1, Pat: PAT_ID[sk.pattern] ?? 0, Split: split, PScale: sk.scale ?? 1, PCon: sk.contrast ?? 1, PWarp: sk.warp ?? 1, Counter: sk.counter ?? .5, Sharp: sk.sharp ?? .25, Points: sk.points ?? 0, LimbOnly: sk.limbOnly ?? 0, TailRings: sk.tailRings ?? 0,
+      Surf: SURF_ID[sk.surface] ?? 1, Surf2: SURF_ID[sk.surface2 ?? sk.surface] ?? 1, Pat: PAT_ID[sk.pattern] ?? 0, Split: split, PScale: sk.scale ?? 1, PCon: sk.contrast ?? 1, PBreak: sk.broken ?? 0, PWarp: sk.warp ?? 1, Counter: sk.counter ?? .5, Sharp: sk.sharp ?? .25, Points: sk.points ?? 0, LimbOnly: sk.limbOnly ?? 0, TailRings: sk.tailRings ?? 0,
       Gloss: sk.gloss ?? .4, Bump: sk.bump ?? .7, Wrinkle: sk.wrinkle ?? .5, Irid: sk.irid ?? 0, Glow: sk.glow ?? 0, Pulse: sk.pulse ?? 0, Cracks: sk.cracks ?? 0, EyeGlow: (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0,
       Girth: g, BodyN: total / g, LimbN: rig.hipH / g * 1.2, SH: sHead, ST: sTail, Seg: sk.surface === 'chitin' && T.segs > 2 ? total / (T.len / T.segs) : 0, FurDen: 30 / Math.max(.25, Math.sqrt(furLen * 5 + .2)), furLen: furLen * g * .9, WaveN: 1 / (total / g) * 1.2 };
     const ey = rig.eyes.slice(0, 8), spn = rig.spots.slice(0, 8), mo = rig.mouths.slice(0, 4);

@@ -460,7 +460,7 @@ const BODY_S = vO({
 });
 const SKIN_S = vO({ surface: vE('fur', 'hide', 'scales', 'feathers', 'chitin', 'slick', 'stone'), pattern: vE('none', 'stripes', 'spots', 'rosettes', 'patches', 'bands', 'speckle', 'marble', 'dapple', 'blotch', 'diamonds'),
   base: vHex, belly: vHex, pat: vHex, pat2: vHex, eye: vHex, keratin: vHex, glowC: vHex, head: vHex, tailC: vHex, bare: vHex,
-  glow: vN(0, 1), pulse: vN(0, 1), irid: vN(0, 1), gloss: vN(0, 1), counter: vN(0, 1), sharp: vN(0, 1), points: vN(0, 1), furLen: vN(0, 1), wrinkle: vN(0, 1), bump: vN(0, 1.5), scale: vN(.3, 4), contrast: vN(0, 1.5), warp: vN(0, 2), limbOnly: vN(0, 1), tailRings: vN(0, 1) });
+  glow: vN(0, 1), pulse: vN(0, 1), irid: vN(0, 1), gloss: vN(0, 1), counter: vN(0, 1), sharp: vN(0, 1), points: vN(0, 1), furLen: vN(0, 1), wrinkle: vN(0, 1), bump: vN(0, 1.5), scale: vN(.3, 4), contrast: vN(0, 1.5), broken: vN(0, 1), warp: vN(0, 2), limbOnly: vN(0, 1), tailRings: vN(0, 1) });
 const MOTION_S = vO({ gait: vE('auto', 'walk', 'amble', 'pace', 'trot', 'gallop', 'bound', 'pronk', 'crawl', 'run', 'hop', 'tripod', 'wave', 'sidle', 'ring', 'fly', 'swim', 'slither', 'jet'), pace: vN(0, 1), arms: vN(0, 2), bounce: vN(0, 3), sway: vN(0, 3), twist: vN(0, 3), flex: vN(0, 3), lift: vN(0, 3), cadence: vN(.3, 3), tail: vN(0, 3), nod: vN(0, 3), headBob: vN(0, 1) });
 const word = (v, n, re) => typeof v === 'string' ? v.replace(re, '').trim().slice(0, n) : '';
 CH.vetDesign = function (d) {

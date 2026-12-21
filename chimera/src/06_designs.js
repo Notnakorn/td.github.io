@@ -16,6 +16,9 @@ Object.assign(BASES.wolf.body.head.eye, { look: 1.04, tilt: 28, side: .52, fwd: 
 // the upper. From front-on photographs of tigers (AFHQ samples): eye centres 0.40 of the face width apart, each eye 0.12 of it
 // wide, nose pad 0.24, the white muzzle 0.49, and the eye line 0.42 of the way from the crown to the chin.
 BASES.tiger.body.neck.r = [.145, .1];
+// The coat takes its level of detail from the face: fine bars on the forehead, and stripes that widen by steps from there to the trunk.
+// So the body's stripes are half as far apart as they were, and some are broken, as a tiger's are.
+Object.assign(BASES.tiger.skin, { scale: .5, broken: .2, warp: .65 });
 BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8,
   skull: { cran: { x0: .2, x1: .46, y: .058, r: .262, asp: .8 }, cheek: { xb: .3, xf: .65, y: -.005, zb: .29, zf: .228, r: .082 },
     bridge: { x0: .46, y0: .15, x1: .9, y1: .045, r0: .105, r1: .076 }, brow: { x: .58, y: .172, z: .165, r: .054 },
