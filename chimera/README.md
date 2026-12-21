@@ -23,6 +23,7 @@ node build.js            # concatenates src/ into index.html
 node test/sweep.js       # every creature × every gait it supports, lab checks tallied
 node test/prompts.js     # prompt reader → build → motion → lab for 41 prompts
 node test/export.js      # writes .glb files into out/ and checks their structure
+node test/gesture.js     # roar and bite on every animal with a skull-built face: order, size and timing
 ```
 
 `test/motion.js` is described under Motion lab. `test/flow.js`, `test/sheet.js`, `test/perf.js` and `test/ask.js` drive the page in a headless browser and need Playwright (`npm i playwright`; set `CHROME` to use an installed Chrome).
@@ -117,6 +118,29 @@ Limits:
 - **Paint, in the shader:** anything flat. It is computed per pixel in the animal's own coordinates, so it is sharp at any zoom whatever the mesh: stripes, whisker spots, lips, the nose pad, the eye between its lids.
 - **A piece of its own, riding on a bone:** anything thin or hard that the mesh cannot hold: teeth, tongue, whiskers. Claws, quills, antennae and eyelashes would go the same way.
 
+## Gestures: roar and bite
+
+A gesture is something the animal does once, when asked, laid over whatever else it is doing. It is written as a set of channels over time, and none of them knows what animal this is:
+
+| channel | what moves | how |
+|---|---|---|
+| jaw | the lower jaw | the jaw bone turns about the hinge |
+| snarl | upper lip, whisker pads, tip of the nose | a lip bone slides up and back; the teeth stay on the skull, so lifting the lip bares them. The whiskers on the pads ride on it. Creases are painted across the bridge of the nose |
+| ears | each ear | a bone per ear turns back and down |
+| squint, pupil | the eyes | the lid opening narrows and the pupil widens, both in the eye's paint |
+| neck, head | neck and head bones | added to the pitch and yaw the gaze code already drives |
+| root | the whole body | a shift forward, back and down; the feet stay planted |
+
+**Roar** follows the cat "defence threat" face (Schaller 1967: mouth open with its corners drawn back, canines bared, ears flattened, pupils large). A breath in with the head dipping, then the lips and ears lead and the jaw follows, the head lifts and pushes forward, it is held for about a second and a half with a tremor, and on the way out the jaw shuts before the lips let go.
+
+**Bite** is a rock back, a lunge with the neck reaching out and down and the mouth opening on the way, the jaw snapping shut in about 50 ms at full reach, a hold with a short tug, and the way back.
+
+Both are in the Motion tab (Roar, Bite) for any creature with a skull-built face, which today is the cats. `M.act = { kind, t0 }` starts one; `M.gest(t, headIndex)` returns the channels. A new gesture is one more branch there. Another animal gets both the moment it is given a skull, lip bone and ear bones by `buildSkull`, with nothing to write per animal.
+
+`CH.gestCheck(rig, M)` measures them from the bones over time (20 checks: gape, how long it is held, lip lift, lips before jaw, ears before the mouth is open, eyes, pupils, head travel, rock back, reach, snap time, snap at full reach, and that everything returns to rest). Sizes are judged in head lengths, so a house cat and a tiger are held to the same standard. The Lab tab shows the result as two rows, and `node test/gesture.js` prints every line.
+
+The exported `.glb` carries `roar` and `bite` as extra animation clips next to the gait. What a gesture does to the eyes and the nose creases is paint, so those are not in the file, and neither are the teeth, tongue and whiskers.
+
 ## Coat coherence: does the head belong to the body?
 
 A face built separately can end up looking stuck on: its own stripes, its own fur length, a seam where the two meet. Two things guard against that.
@@ -160,5 +184,6 @@ Limits: the open motion-capture recordings (PFERD and others) could not be downl
 
 - Developed against a software renderer. Frame rate and stability on real phone GPUs are not verified.
 - Faces other than the cats' are crude, and humanoid torsos are mannequin-level.
+- Roar and bite exist only for the cats so far, because only they have a moving jaw. The corners of the mouth do not pull back, there are no cheek or brow muscles, and no sound.
 - Folded wings are thin bundles; membrane wings can show stray vertices mid-flap.
 - Skin strain at bending joints is real and visible in the Strain view. Only the grain is stretch-free.

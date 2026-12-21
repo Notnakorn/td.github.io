@@ -45,15 +45,18 @@ CH.buildRig = function (body) {
     const L = H.len, Pt = (x, y, z) => add(add(madd(E, hd, x * L), mul(up, y * L)), mul(side, z * L)), fur = H.fur ?? 1,   /* each part of the face scales this: the coat shortens steadily from the neck to the nose */ sx = x => sHead(clamp(x, 0, 1) * L / (L + (H.snout ? H.snout.len : 0)));
     const O = (x, o) => Object.assign({ reg: 2, fur, s: sx(x), part: part(), fine: 1 }, o || {});   // fine: the small shapes of a face do not get to set the mesh density of the whole animal
     const c = K.cran, ck = K.cheek, bg = K.bridge, bw = K.brow, mz = K.muzzle, pd = K.pad, ns = K.nose, hg = K.hinge, sm = K.seam, jw = K.jaw;
+    // Expression needs parts that move on the skull: the upper lip (with the whisker pads and the tip of the nose) has a bone that
+    // slides up and back in a snarl, baring the teeth, which stay where they are on the skull.
+    const lb = bone('lip' + hI, hb, Pt(mz.x1, mz.y, 0), Pt(ns.x, ns.y, 0), 'face', { hI });
     cap(hb, Pt(c.x0, c.y, 0), Pt(c.x1, c.y + .012, 0), c.r * L, c.r * L * .96, O(c.x0, { asp: c.asp ?? .92, fur: fur * .5 }));                      // braincase
     for (const sd of [-1, 1]) {
       cap(hb, Pt(ck.xb, ck.y, sd * ck.zb), Pt(ck.xf, ck.y - .012, sd * ck.zf), ck.r * L, ck.r * L * .8, O(ck.xb, { asp: 1.1, fur: fur * .46 }));    // cheekbone: the widest part of the face
       if (bw) cap(hb, Pt(bw.x - .06, bw.y + .02, sd * (bw.z - .05)), Pt(bw.x + .04, bw.y - .012, sd * (bw.z + .06)), bw.r * L, bw.r * L * .8, O(bw.x, { fur: fur * .32 }));   // brow over the eye
-      if (pd) { const q = Pt(pd.x, pd.y, sd * pd.z); cap(hb, q, q, pd.r * L, pd.r * L, O(pd.x, { fur: fur * .26 })); }                  // whisker pad, which carries the upper lip
+      if (pd) { const q = Pt(pd.x, pd.y, sd * pd.z); cap(lb, q, q, pd.r * L, pd.r * L, O(pd.x, { fur: fur * .26 })); }                  // whisker pad, which carries the upper lip
     }
     cap(hb, Pt(bg.x0, bg.y0, 0), Pt(bg.x1, bg.y1, 0), bg.r0 * L, bg.r1 * L, O(bg.x0, { asp: .8, fur: fur * .32 }));                                   // forehead running down into the bridge of the nose
     cap(hb, Pt(mz.x0, mz.y, 0), Pt(mz.x1, mz.y - .018, 0), mz.r0 * L, mz.r1 * L, O(mz.x0, { asp: mz.asp ?? .78, fur: fur * .24 }));   // upper jaw
-    cap(hb, Pt(ns.x - ns.r * .55, ns.y + .012, 0), Pt(ns.x, ns.y, 0), ns.r * L, ns.r * L * .85, O(ns.x, { asp: .82, fur: 0 }));       // the nose itself, bare
+    cap(hb, Pt(ns.x - ns.r * .55, ns.y + .012, 0), Pt(ns.x, ns.y, 0), ns.r * L, ns.r * L * .85, O(ns.x, { asp: .82, fur: 0, b2: lb }));       // the nose itself, bare
     // the hinge, and the two planes the lips lie in: the upper one fixed to the skull, the lower one turning with the jaw
     const Jc = Pt(hg.x, hg.y, 0), S = Pt(sm.x, sm.y, 0), fA = norm(sub(S, Jc)), nA = norm(cross(side, fA)), th0 = (K.open ?? 26) * DEG, Ro = m3axis(side, -th0), fB = m3v(Ro, fA), nB = m3v(Ro, nA);
     const Pj = (x, y, z) => add(Jc, m3v(Ro, sub(Pt(x, y, z), Jc))), uj = m3v(Ro, up), yA = x => hg.y + (sm.y - hg.y) * (x - hg.x) / (sm.x - hg.x);
@@ -66,11 +69,11 @@ CH.buildRig = function (body) {
       cap(hb, Pt(ck.xb + .1, ck.y - .03, sd * ck.zb * .94), Pj(jw.x0 + .06, jw.y0 - .015, sd * jw.r0 * .87), ck.r * L * .98, ck.r * L * .84, O(ck.xb, { b2: jb, fur: fur * .44 }));   // the chewing muscle, from cheekbone to jaw: it stretches as the mouth opens
       // lips: a roll of flesh along each edge of each jaw, so the two meet in a line instead of leaving the gap two round jaws would
       const ul = mz.lip, ll = jw.lip;
-      if (ul) cap(hb, Pt(ul.x0, yA(ul.x0) + ul.r * .82, sd * ul.z), Pt(ul.x1, yA(ul.x1) + ul.r * .82, sd * ul.z * .92), ul.r * L, ul.r * L, O(ul.x0, { fur: fur * .2 }));
+      if (ul) cap(hb, Pt(ul.x0, yA(ul.x0) + ul.r * .82, sd * ul.z), Pt(ul.x1, yA(ul.x1) + ul.r * .82, sd * ul.z * .92), ul.r * L, ul.r * L, O(ul.x0, { fur: fur * .2, b2: lb }));   // the lip is anchored at the corner of the mouth and lifts most at the front
       if (ll) cap(jb, Pj(ll.x0, yA(ll.x0) - ll.r * .82, sd * ll.z), Pj(ll.x1, yA(ll.x1) - ll.r * .82, sd * ll.z * .9), ll.r * L, ll.r * L, O(ll.x0, { fur: fur * .2 }));
       spots.push({ c: Pt(ns.x + ns.r * .5, ns.y - ns.r * .12, sd * ns.r * .52), r: ns.r * L * .26 });
     }
-    const F = { hI, hb, jb, L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
+    const F = { hI, hb, jb, lb, ears: [], L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
       nose: [...Pt(ns.x, ns.y, 0), ns.r * L], pad: pd ? [...Pt(pd.x, pd.y, 0), pd.r * L, pd.z * L] : null, padF: pd ? [pd.x, pd.y, pd.z, pd.r] : null, whisk: K.whiskers || null, ear: H.ear ? (() => { const er = H.ear, rY = H.r * (H.asp ?? 1); return [(L * (er.at ?? .28) - er.len * .05) / L, (rY * (er.up ?? .75) + er.len * .6) / L, (H.r * (er.side ?? .62) + er.len * .25) / L, (er.w + er.len * .4) / L]; })() : null, eyeX: (K.eyeX ?? .6) * L, paint: K.paint || null };
     faces.push(F);
     // teeth and tongue: rigid pieces carried by the skull or the jaw, set along the two lip planes
@@ -185,7 +188,8 @@ CH.buildRig = function (body) {
         tri([hb, eb, hb], topE, tipE, b0, th, th, th * 1.4, { part: pE, reg: 2, mat: 3, s: sHead(.2) }); tri([hb, eb, hb], b0, tipE, bot, th * 1.4, th, th, { part: pE, reg: 2, mat: 3, s: sHead(.2) });
       } else {
         const d = norm(add(add(up, mul(side, sd * (er.out ?? .35))), mul(hd, -(er.back ?? .15))));
-        cap(hb, b0, madd(b0, d, er.len), er.w, er.w * (er.type === 'round' ? .8 : .22), { asp: .3, u: add(hd, mul(side, sd * .4)), part: part(), k: .7, reg: 2, fur: .3, s: sHead(.25), fine: SK ? 1 : 0 });
+        let eb = hb; if (SK) { eb = bone('ear' + hI + (sd < 0 ? 'L' : 'R'), hb, b0, madd(b0, d, er.len + er.w), 'face', { hI }); const F = faces.find(f => f.hI === hI); if (F) F.ears.push({ b: eb, sd }); }   // so they can flatten and flick
+        cap(eb, b0, madd(b0, d, er.len), er.w, er.w * (er.type === 'round' ? .8 : .22), { asp: .3, u: add(hd, mul(side, sd * .4)), part: part(), k: .7, reg: 2, fur: .3, s: sHead(.25), fine: SK ? 1 : 0 });
       }
     }
     const hn = H.horn;
@@ -370,7 +374,7 @@ CH.buildRig = function (body) {
         for (let row = -1; row <= 1; row++) { const odd = Math.abs(row) % 2, fy = pc[1] + row / 30;
           for (let k = Math.ceil((pc[0] - pc[3] * .72) * 28 - .5 + .5 * odd); k < 99; k++) { const fx = (k + .5 - .5 * odd) / 28; if (fx > pc[0] + pc[3] * .52) break;
             const p = root(at(fx, fy, sd * (pc[2] + pc[3] * 1.8)), mul(F.Z, -sd)), back = clamp((pc[0] + pc[3] * .52 - fx) / (pc[3] * 1.24), 0, 1), j = rnd(H.length * 3.1 + 1);
-            H.push({ bone: F.hb, p, d: norm(add(add(mul(F.Z, sd), mul(F.X, .3 - .7 * back + (j - .5) * .15)), mul(F.Y, row * .2 - .08 + (rnd(H.length * 7.7) - .5) * .12))), len: L * (W.len ?? .42) * (.4 + .6 * back) * (1 - .1 * Math.abs(row)) * (.9 + .2 * j), bend: droop, curl: .2 + .1 * j, r: L * (W.r ?? .0026), ph: j, hI: F.hI }); } }
+            H.push({ bone: F.lb, lip: 1, p, d: norm(add(add(mul(F.Z, sd), mul(F.X, .3 - .7 * back + (j - .5) * .15)), mul(F.Y, row * .2 - .08 + (rnd(H.length * 7.7) - .5) * .12))), len: L * (W.len ?? .42) * (.4 + .6 * back) * (1 - .1 * Math.abs(row)) * (.9 + .2 * j), bend: droop, curl: .2 + .1 * j, r: L * (W.r ?? .0026), ph: j, hI: F.hI }); } }
         const e0 = eyes.find(e => e.bone === F.hb && e.c[2] * sd * F.Z[2] > 0) || eyes.find(e => e.bone === F.hb);
         if (e0 && (W.brow ?? 3)) { const de = sub(e0.c, F.O), ex = dot(de, F.X) / L, ey = dot(de, F.Y) / L, ez = Math.abs(dot(de, F.Z)) / L;
           for (let i = 0; i < (W.brow ?? 3); i++) { const j = rnd(i * 5.3 + 2 + sd), p = root(at(ex - .035 + i * .022, ey + .5, sd * (ez - .01 + i * .012)), mul(F.Y, -1));

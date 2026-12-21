@@ -190,7 +190,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px;margin:0}
       <div class="rowf"><select id="m-gait" aria-label="Gait"></select><button class="btn" id="play">Pause</button>
         <select id="speed" aria-label="Playback speed" style="flex:0 0 124px"><option value="0">auto speed</option><option value="1">real time</option><option value="0.5">½ speed</option><option value="0.25">¼ speed</option><option value="0.1">⅒ speed</option></select></div>
       <div class="grp" id="motion-sliders"></div>
-      <div class="grp" id="mouth-row" hidden><div class="rowf"><button class="btn" id="roar">Roar</button></div></div>
+      <div class="grp" id="mouth-row" hidden><div class="rowf"><button class="btn" id="roar">Roar</button><button class="btn" id="bite">Bite</button></div></div>
       <div class="rowf"><button class="btn" id="torture">Torture test</button></div>
       <p class="hint">Every joint is driven by one stride phase. Speed and stride length come from the Froude number for this hip height, so an ant and an elephant each move at their own tempo.</p>
     </div>
@@ -476,15 +476,18 @@ CH.buildRig = function (body) {
     const L = H.len, Pt = (x, y, z) => add(add(madd(E, hd, x * L), mul(up, y * L)), mul(side, z * L)), fur = H.fur ?? 1,   /* each part of the face scales this: the coat shortens steadily from the neck to the nose */ sx = x => sHead(clamp(x, 0, 1) * L / (L + (H.snout ? H.snout.len : 0)));
     const O = (x, o) => Object.assign({ reg: 2, fur, s: sx(x), part: part(), fine: 1 }, o || {});   // fine: the small shapes of a face do not get to set the mesh density of the whole animal
     const c = K.cran, ck = K.cheek, bg = K.bridge, bw = K.brow, mz = K.muzzle, pd = K.pad, ns = K.nose, hg = K.hinge, sm = K.seam, jw = K.jaw;
+    // Expression needs parts that move on the skull: the upper lip (with the whisker pads and the tip of the nose) has a bone that
+    // slides up and back in a snarl, baring the teeth, which stay where they are on the skull.
+    const lb = bone('lip' + hI, hb, Pt(mz.x1, mz.y, 0), Pt(ns.x, ns.y, 0), 'face', { hI });
     cap(hb, Pt(c.x0, c.y, 0), Pt(c.x1, c.y + .012, 0), c.r * L, c.r * L * .96, O(c.x0, { asp: c.asp ?? .92, fur: fur * .5 }));                      // braincase
     for (const sd of [-1, 1]) {
       cap(hb, Pt(ck.xb, ck.y, sd * ck.zb), Pt(ck.xf, ck.y - .012, sd * ck.zf), ck.r * L, ck.r * L * .8, O(ck.xb, { asp: 1.1, fur: fur * .46 }));    // cheekbone: the widest part of the face
       if (bw) cap(hb, Pt(bw.x - .06, bw.y + .02, sd * (bw.z - .05)), Pt(bw.x + .04, bw.y - .012, sd * (bw.z + .06)), bw.r * L, bw.r * L * .8, O(bw.x, { fur: fur * .32 }));   // brow over the eye
-      if (pd) { const q = Pt(pd.x, pd.y, sd * pd.z); cap(hb, q, q, pd.r * L, pd.r * L, O(pd.x, { fur: fur * .26 })); }                  // whisker pad, which carries the upper lip
+      if (pd) { const q = Pt(pd.x, pd.y, sd * pd.z); cap(lb, q, q, pd.r * L, pd.r * L, O(pd.x, { fur: fur * .26 })); }                  // whisker pad, which carries the upper lip
     }
     cap(hb, Pt(bg.x0, bg.y0, 0), Pt(bg.x1, bg.y1, 0), bg.r0 * L, bg.r1 * L, O(bg.x0, { asp: .8, fur: fur * .32 }));                                   // forehead running down into the bridge of the nose
     cap(hb, Pt(mz.x0, mz.y, 0), Pt(mz.x1, mz.y - .018, 0), mz.r0 * L, mz.r1 * L, O(mz.x0, { asp: mz.asp ?? .78, fur: fur * .24 }));   // upper jaw
-    cap(hb, Pt(ns.x - ns.r * .55, ns.y + .012, 0), Pt(ns.x, ns.y, 0), ns.r * L, ns.r * L * .85, O(ns.x, { asp: .82, fur: 0 }));       // the nose itself, bare
+    cap(hb, Pt(ns.x - ns.r * .55, ns.y + .012, 0), Pt(ns.x, ns.y, 0), ns.r * L, ns.r * L * .85, O(ns.x, { asp: .82, fur: 0, b2: lb }));       // the nose itself, bare
     // the hinge, and the two planes the lips lie in: the upper one fixed to the skull, the lower one turning with the jaw
     const Jc = Pt(hg.x, hg.y, 0), S = Pt(sm.x, sm.y, 0), fA = norm(sub(S, Jc)), nA = norm(cross(side, fA)), th0 = (K.open ?? 26) * DEG, Ro = m3axis(side, -th0), fB = m3v(Ro, fA), nB = m3v(Ro, nA);
     const Pj = (x, y, z) => add(Jc, m3v(Ro, sub(Pt(x, y, z), Jc))), uj = m3v(Ro, up), yA = x => hg.y + (sm.y - hg.y) * (x - hg.x) / (sm.x - hg.x);
@@ -497,11 +500,11 @@ CH.buildRig = function (body) {
       cap(hb, Pt(ck.xb + .1, ck.y - .03, sd * ck.zb * .94), Pj(jw.x0 + .06, jw.y0 - .015, sd * jw.r0 * .87), ck.r * L * .98, ck.r * L * .84, O(ck.xb, { b2: jb, fur: fur * .44 }));   // the chewing muscle, from cheekbone to jaw: it stretches as the mouth opens
       // lips: a roll of flesh along each edge of each jaw, so the two meet in a line instead of leaving the gap two round jaws would
       const ul = mz.lip, ll = jw.lip;
-      if (ul) cap(hb, Pt(ul.x0, yA(ul.x0) + ul.r * .82, sd * ul.z), Pt(ul.x1, yA(ul.x1) + ul.r * .82, sd * ul.z * .92), ul.r * L, ul.r * L, O(ul.x0, { fur: fur * .2 }));
+      if (ul) cap(hb, Pt(ul.x0, yA(ul.x0) + ul.r * .82, sd * ul.z), Pt(ul.x1, yA(ul.x1) + ul.r * .82, sd * ul.z * .92), ul.r * L, ul.r * L, O(ul.x0, { fur: fur * .2, b2: lb }));   // the lip is anchored at the corner of the mouth and lifts most at the front
       if (ll) cap(jb, Pj(ll.x0, yA(ll.x0) - ll.r * .82, sd * ll.z), Pj(ll.x1, yA(ll.x1) - ll.r * .82, sd * ll.z * .9), ll.r * L, ll.r * L, O(ll.x0, { fur: fur * .2 }));
       spots.push({ c: Pt(ns.x + ns.r * .5, ns.y - ns.r * .12, sd * ns.r * .52), r: ns.r * L * .26 });
     }
-    const F = { hI, hb, jb, L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
+    const F = { hI, hb, jb, lb, ears: [], L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
       nose: [...Pt(ns.x, ns.y, 0), ns.r * L], pad: pd ? [...Pt(pd.x, pd.y, 0), pd.r * L, pd.z * L] : null, padF: pd ? [pd.x, pd.y, pd.z, pd.r] : null, whisk: K.whiskers || null, ear: H.ear ? (() => { const er = H.ear, rY = H.r * (H.asp ?? 1); return [(L * (er.at ?? .28) - er.len * .05) / L, (rY * (er.up ?? .75) + er.len * .6) / L, (H.r * (er.side ?? .62) + er.len * .25) / L, (er.w + er.len * .4) / L]; })() : null, eyeX: (K.eyeX ?? .6) * L, paint: K.paint || null };
     faces.push(F);
     // teeth and tongue: rigid pieces carried by the skull or the jaw, set along the two lip planes
@@ -616,7 +619,8 @@ CH.buildRig = function (body) {
         tri([hb, eb, hb], topE, tipE, b0, th, th, th * 1.4, { part: pE, reg: 2, mat: 3, s: sHead(.2) }); tri([hb, eb, hb], b0, tipE, bot, th * 1.4, th, th, { part: pE, reg: 2, mat: 3, s: sHead(.2) });
       } else {
         const d = norm(add(add(up, mul(side, sd * (er.out ?? .35))), mul(hd, -(er.back ?? .15))));
-        cap(hb, b0, madd(b0, d, er.len), er.w, er.w * (er.type === 'round' ? .8 : .22), { asp: .3, u: add(hd, mul(side, sd * .4)), part: part(), k: .7, reg: 2, fur: .3, s: sHead(.25), fine: SK ? 1 : 0 });
+        let eb = hb; if (SK) { eb = bone('ear' + hI + (sd < 0 ? 'L' : 'R'), hb, b0, madd(b0, d, er.len + er.w), 'face', { hI }); const F = faces.find(f => f.hI === hI); if (F) F.ears.push({ b: eb, sd }); }   // so they can flatten and flick
+        cap(eb, b0, madd(b0, d, er.len), er.w, er.w * (er.type === 'round' ? .8 : .22), { asp: .3, u: add(hd, mul(side, sd * .4)), part: part(), k: .7, reg: 2, fur: .3, s: sHead(.25), fine: SK ? 1 : 0 });
       }
     }
     const hn = H.horn;
@@ -801,7 +805,7 @@ CH.buildRig = function (body) {
         for (let row = -1; row <= 1; row++) { const odd = Math.abs(row) % 2, fy = pc[1] + row / 30;
           for (let k = Math.ceil((pc[0] - pc[3] * .72) * 28 - .5 + .5 * odd); k < 99; k++) { const fx = (k + .5 - .5 * odd) / 28; if (fx > pc[0] + pc[3] * .52) break;
             const p = root(at(fx, fy, sd * (pc[2] + pc[3] * 1.8)), mul(F.Z, -sd)), back = clamp((pc[0] + pc[3] * .52 - fx) / (pc[3] * 1.24), 0, 1), j = rnd(H.length * 3.1 + 1);
-            H.push({ bone: F.hb, p, d: norm(add(add(mul(F.Z, sd), mul(F.X, .3 - .7 * back + (j - .5) * .15)), mul(F.Y, row * .2 - .08 + (rnd(H.length * 7.7) - .5) * .12))), len: L * (W.len ?? .42) * (.4 + .6 * back) * (1 - .1 * Math.abs(row)) * (.9 + .2 * j), bend: droop, curl: .2 + .1 * j, r: L * (W.r ?? .0026), ph: j, hI: F.hI }); } }
+            H.push({ bone: F.lb, lip: 1, p, d: norm(add(add(mul(F.Z, sd), mul(F.X, .3 - .7 * back + (j - .5) * .15)), mul(F.Y, row * .2 - .08 + (rnd(H.length * 7.7) - .5) * .12))), len: L * (W.len ?? .42) * (.4 + .6 * back) * (1 - .1 * Math.abs(row)) * (.9 + .2 * j), bend: droop, curl: .2 + .1 * j, r: L * (W.r ?? .0026), ph: j, hI: F.hI }); } }
         const e0 = eyes.find(e => e.bone === F.hb && e.c[2] * sd * F.Z[2] > 0) || eyes.find(e => e.bone === F.hb);
         if (e0 && (W.brow ?? 3)) { const de = sub(e0.c, F.O), ex = dot(de, F.X) / L, ey = dot(de, F.Y) / L, ez = Math.abs(dot(de, F.Z)) / L;
           for (let i = 0; i < (W.brow ?? 3); i++) { const j = rnd(i * 5.3 + 2 + sd), p = root(at(ex - .035 + i * .022, ey + .5, sd * (ez - .01 + i * .012)), mul(F.Y, -1));
@@ -943,24 +947,49 @@ CH.makeMotion = function (rig, mo) {
   // Attention comes in fixations: the eyes jump to a new target, the head follows a moment later, and as it arrives the eyes
   // settle back to the middle of their sockets. Blinks come every few seconds and ride along with most large glances.
   const hsh = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  // ── Gestures: things the animal does once, when asked (M.act = { kind, t0 }), laid over whatever else it is doing. A gesture is a
+  // set of channels over time, and nothing in it knows what animal this is: the jaw, a snarl (the upper lip drawn up off the teeth),
+  // a squint, the pupils, the ears, the neck and head, and a shift of the whole body. Any creature with a skull-built face plays them.
+  //   roar  the "defence threat" face (Schaller 1967): mouth wide with its corners pulled back, canines bared, ears flattened, pupils
+  //         large; here with the eyes narrowed and the head pushed forward. A breath in first; the lips move before the jaw and let go after it.
+  //   bite  a rock back, a lunge with the neck reaching out and the mouth opening on the way, the jaw snapping shut at full reach,
+  //         a hold with a tug, and the way back.
+  const seg = (x, a, b) => clamp((x - a) / (b - a), 0, 1), ease = x => x * x * (3 - 2 * x), G0 = () => ({ jaw: 0, snarl: 0, squint: 0, pupil: 0, ears: 0, np: 0, ny: 0, hp: 0, hy: 0, root: [0, 0, 0], busy: 0 });
+  M.gestLen = { roar: 3.6, bite: 1.9 };
+  M.gest = function (t, hI) {
+    const G = G0(), A = M.act; if (!A || !(M.gestLen[A.kind] > 0)) return G; const x = t - A.t0 - (hI || 0) * .12, Lb = rig.length, hh = rig.hipH || Lb * .3; if (x < 0 || x > M.gestLen[A.kind]) return G;
+    if (A.kind === 'roar') {
+      const draw = ease(seg(x, 0, .3)) * (1 - ease(seg(x, .3, .52))), on = ease(seg(x, .3, .58)) * (1 - ease(seg(x, 2.15, 2.85)));
+      G.jaw = on * (.76 + .03 * Math.sin(x * 58)); G.snarl = ease(seg(x, .2, .48)) * (1 - ease(seg(x, 2.4, 3.2)));
+      G.ears = ease(seg(x, .04, .38)) * (1 - ease(seg(x, 2.7, 3.6))); G.squint = .55 * on + .2 * draw; G.pupil = ease(seg(x, .1, .5)) * (1 - ease(seg(x, 2.6, 3.5)));
+      G.np = .05 * draw - .1 * on; G.hp = -.1 * draw + .2 * on + .012 * on * Math.sin(x * 61); G.hy = .016 * on * Math.sin(x * 47);
+      G.root = [Lb * (-.012 * draw + .028 * on), -hh * .03 * on, 0]; G.busy = Math.max(draw, on);
+    } else {
+      const back = ease(seg(x, 0, .2)) * (1 - ease(seg(x, .2, .32))), go = ease(seg(x, .2, .4)) * (1 - ease(seg(x, .95, 1.75))), snap = seg(x, .4, .455), tug = ease(seg(x, .47, .58)) * (1 - ease(seg(x, .8, 1.1)));   /* the tug starts once the teeth have met, not while they are closing */
+      G.jaw = .85 * ease(seg(x, .05, .33)) * (1 - snap) + .03 * tug; G.snarl = .85 * ease(seg(x, .04, .3)) * (1 - ease(seg(x, .5, 1.3)));
+      G.ears = ease(seg(x, 0, .22)) * (1 - ease(seg(x, 1.05, 1.85))); G.squint = .25 * go + .5 * Math.max(tug, snap * (1 - ease(seg(x, .8, 1.1)))); G.pupil = ease(seg(x, 0, .2)) * (1 - ease(seg(x, 1.1, 1.8)));
+      G.np = .09 * back - .3 * go; G.hp = -.06 * back + .17 * go - .09 * tug; G.hy = .07 * tug * Math.sin((x - .47) * 31);
+      G.root = [Lb * (-.03 * back + .075 * go - .016 * tug), -hh * (.03 * back + .06 * go), 0]; G.busy = Math.max(back, go);
+    }
+    return G; };
   // The mouth, 0 closed to 1 at full gape: shut most of the time, a wide yawn every so often, a pant when the animal is working hard,
-  // and whatever the user asks for: a held opening (M.jawSet) or a roar thrown now (M.roarAt).
+  // whatever a gesture asks for, or an opening the user holds (M.jawSet).
   const gapeEnv = (x, up, hold, down) => x < 0 || x > up + hold + down ? 0 : x < up ? sstep(0, up, x) : x < up + hold ? 1 : 1 - sstep(up + hold, up + hold + down, x);
   M.mouth = function (t, hI) {
     if (M.jawSet != null) return clamp(M.jawSet, 0, 1);
-    let j = 0; if (M.roarAt != null) { const x = t - M.roarAt, e = gapeEnv(x, .28, 1.5, .7); j = e * (.93 + .07 * Math.sin(x * 31)); }
-    if (!mo.alive) return j;
+    const G = M.gest(t, hI); let j = G.jaw; if (!mo.alive || G.busy > .02) return j;
     const Y = 11, k = Math.floor(t / Y + (hI || 0) * .37), x = t + (hI || 0) * .37 * Y - k * Y - 2.5 - hsh(k + 4.2) * (Y - 6.5);
     j = Math.max(j, gapeEnv(x, 1.1, .9, 1) * .86);
     if (M.v && rig.hipH && M.v / Math.sqrt(9.81 / (rig.scale || 1) * rig.hipH) > .9) j = Math.max(j, .13 + .05 * Math.sin(t * 9));   // running hard: panting
     return j;
   };
   M.face = function (t, hI) {
-    if (!mo.alive) return { yaw: 0, pitch: 0, blink: 0, head: [0, 0], jaw: M.mouth(t, hI) };
+    const Gs = M.gest(t, hI), expr = { jaw: M.mouth(t, hI), squint: Gs.squint, pupil: Gs.pupil, snarl: Gs.snarl, ears: Gs.ears };
+    if (!mo.alive) return Object.assign({ yaw: 0, pitch: 0, blink: 0, head: [0, 0] }, expr);
     t += (hI || 0) * 1.7; const P = 2.3, n = Math.floor(t / P), u = t - n * P, tg = k => hsh(k) < .3 ? 0 : hsh(k + .5) * 2 - 1, a = tg(n - 1), b = tg(n), pa = hsh(n * 3.1 - 3.1) - .5, pb = hsh(n * 3.1) - .5;
     const sac = sstep(0, .07, u), fol = sstep(.12, .8, u), bl = x => x < 0 || x > .32 ? 0 : x < .07 ? sstep(0, .07, x) : x < .11 ? 1 : 1 - sstep(.11, .32, x);
     const Q = 3.7, m = Math.floor(t / Q); let blink = bl(t - m * Q - hsh(m + 9.3) * (Q - .6)); if (Math.abs(b - a) > .6) blink = Math.max(blink, bl(u + .03));
-    const out = { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08], jaw: M.mouth(t - (hI || 0) * 1.7, hI) };
+    const out = { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08] }; { const q = 1 - .85 * Gs.busy; out.yaw *= q; out.pitch *= q; out.head = [out.head[0] * q, out.head[1] * q]; out.blink *= 1 - Gs.busy; Object.assign(out, expr); }   // an animal that is roaring or biting is not glancing about
     if (turrets) { // Turret eyes move one at a time, each scanning its own side in quick jumps through a huge arc while the head stays
       // still. Every so often both swing forward and lock on to the same point, as a chameleon does before it shoots its tongue.
       const C = 11, cu = (t % C) / C, conv = sstep(.6, .64, cu) * (1 - sstep(.84, .88, cu)); out.head = [out.head[0] * .25, out.head[1] * .25];
@@ -969,7 +998,7 @@ CH.makeMotion = function (rig, mo) {
     return out;
   };
   const turrets = rig.eyes.some(e => e.kind === 'turret');
-  const look = (t, hI) => { if (!mo.alive) return [0, 0]; const f = M.face(t, hI).head; return [.05 * Math.sin(t * .63 + hI * 2.1) + .025 * Math.sin(t * 1.7 + hI) + f[0], .03 * Math.sin(t * .9 + hI * 1.3) + f[1]]; };
+  const look = (t, hI, head) => { const G = M.gest(t, hI), gy = G.ny + (head ? G.hy : 0), gp = G.np + (head ? G.hp : 0); if (!mo.alive) return [gy, gp]; const f = M.face(t, hI).head, q = 1 - .85 * G.busy; return [(.05 * Math.sin(t * .63 + hI * 2.1) + .025 * Math.sin(t * 1.7 + hI)) * q + f[0] + gy, .03 * Math.sin(t * .9 + hI * 1.3) * q + f[1] + gp]; };
   const stSig = (st, ph) => {
     let bob = 0, sway = 0, yaw = 0, roll = 0, fx = 0; const n = st.legs.length;
     for (const li of st.legs) { const l = limbs[li], s = legState(frac(ph + l.off), M.beta), pl = s.stance ? Math.sin(Math.PI * s.u) ** 2 : 0; bob += pl; sway += l.side * pl; yaw += l.side * s.fx * 2; roll += l.side * (s.stance ? 0 : Math.sin(Math.PI * s.u)); fx += s.fx; }
@@ -993,7 +1022,7 @@ CH.makeMotion = function (rig, mo) {
         (multi ? M.bobA * (S(xb, 'bob') - S(xa, 'bob')) / dx : 0) + flexS * (1 - 2 * u) - lean, M.rollA * S(xm, 'roll') * (single ? 1 - 1.6 * c : 1)];
       },
       (j, u, e) => [e[0] * .45, e[1] * .3 - lean * .5, e[2] * .3],
-      (u, hI, e) => nF(u, hI, e, t), (hI, e) => { const lk = look(t, hI); return [e[0] * (1 - mo.stab) + lk[0], e[1] * (1 - mo.stab) + lk[1] + nod * (1 - mo.stab), e[2] * (1 - mo.stab)]; },
+      (u, hI, e) => nF(u, hI, e, t), (hI, e) => { const lk = look(t, hI, 1); return [e[0] * (1 - mo.stab) + lk[0], e[1] * (1 - mo.stab) + lk[1] + nod * (1 - mo.stab), e[2] * (1 - mo.stab)]; },
       (i, u, e) => { const s = stSig(stations[0], ph - tailLag * u); return [M.yawA * s.yaw * (1 + whip * u) + (mo.alive ? .1 * u * Math.sin(t * 1.3) : 0), e[1] * (1 - u) - mo.tail * M.bobA / h * s.bob * u * 2.2, 0]; });
   }
   function spineStill(ph, t, kind) {
@@ -1003,7 +1032,7 @@ CH.makeMotion = function (rig, mo) {
       (j, u, c) => tw ? [.42 * Math.sin(TAU * (ph + c * .8)), .18 * Math.sin(TAU * (ph * 2 + c)), 2.1 * c * s1] : [0, postP + (M.mode === 'fly' ? .05 * c1 : 0), 0],
       (j, u, e) => tw ? [e[0] + .5 * c1, e[1] * .5, e[2] + .6 * s1] : [0, e[1] * .3, 0],
       (u, hI, e) => { const lk = look(t, hI); return tw ? [e[0] + 1.25 * u * c1, e[1] * (1 - u) + .25 * u * s1, e[2] * (1 - u) + 1.5 * u * c1] : [lk[0] * u, e[1] * (1 - u) + lk[1] * u + (M.mode === 'fly' ? -(body.neckFly ?? .0) * u : 0), 0]; },
-      (hI, e) => { const lk = look(t, hI); return tw ? [1.25 * c1, .25 * s1, 1.5 * c1] : [lk[0], lk[1], 0]; },
+      (hI, e) => { const lk = look(t, hI, 1); return tw ? [1.25 * c1, .25 * s1, 1.5 * c1] : [lk[0], lk[1], 0]; },
       (i, u, e) => tw ? [1.2 * u * Math.sin(TAU * (ph * 2 - u)), e[1] * (1 - u) + .7 * u * Math.sin(TAU * (ph - u * .5)), 0] : [(mo.alive ? .22 : 0) * u * Math.sin(t * 1.4 - u * 2) * mo.tail, e[1] * (1 - u) + (M.mode === 'fly' ? .08 * u * Math.sin(TAU * ph + 1) : 0), 0]);
   }
   // axial chain nose → tail, used by swimmers and slitherers
@@ -1030,7 +1059,7 @@ CH.makeMotion = function (rig, mo) {
     if (slFrom > 0) { // upright front (naga): pose it rigidly, damped, then trail the tail behind the pelvis
       const r = TB[0], x0 = rest(r)[0], zz = z(x0, 0) * .5, yw = -Math.atan(A * .5 * k * Math.cos(k * x0 + TAU * ph)) * .5;
       const nF = neckF(.9, 0, 0, 0);
-      fk([0, 0, zz], (j, u, c) => [yw * (1 - c * 1.2), .03 * Math.sin(TAU * ph * 2), 0], (j, u, e) => [e[0] * .2, e[1], 0], (u, hI, e) => nF(u, hI, e, t), (hI) => { const lk = look(t, hI); return [lk[0], lk[1], 0]; }, () => [0, 0, 0]);
+      fk([0, 0, zz], (j, u, c) => [yw * (1 - c * 1.2), .03 * Math.sin(TAU * ph * 2), 0], (j, u, e) => [e[0] * .2, e[1], 0], (u, hI, e) => nF(u, hI, e, t), (hI) => { const lk = look(t, hI, 1); return [lk[0], lk[1], 0]; }, () => [0, 0, 0]);
       lead = Hd[r].slice();
     } else { const nose = bones[trail[0].b].tail; lead = [nose[0], nose[1], 0]; lead[2] = z(lead[0], 0); }
     let x = lead[0], y = lead[1], zc = slFrom > 0 ? lead[2] : z(x, 0), acc = 0; const off = slFrom > 0 ? lead[2] - z(x, 0) * 0 : 0;
@@ -1141,8 +1170,9 @@ CH.makeMotion = function (rig, mo) {
   M.pose = function (ph, t) {
     t = t || 0; const md = M.mode;
     { // a strike is thrown by the whole body: it rocks back, lunges and dips as the arms go out, then recovers
-      const sa = M.striker; M.rootAdd = null;
+      const sa = M.striker; M.rootAdd = null; M._gRoot = M.gest(t, 0).root;
       if (sa && md !== 'contort') { const T = sa.spec.every || 5, tau = ((t % T) + T) % T, k = (tau < .12 ? sstep(0, .12, tau) : tau < .32 ? 1 : 1 - sstep(.32, 1.1, tau)) - .35 * sstep(T - .6, T - .12, tau) * (1 - sstep(T - .12, T, tau)); M.rootAdd = [k * rig.length * .05, -Math.max(0, k) * h * .05, 0]; } }
+      { const g = M._gRoot; if (g && (g[0] || g[1] || g[2])) M.rootAdd = M.rootAdd ? add(M.rootAdd, g) : g.slice(); }
     if (md === 'gait') spineGait(ph, t); else if (md === 'swim') spineSwim(ph, t); else if (md === 'slither') spineSlither(ph, t);
     else if (md === 'jet') { const s = Math.sin(TAU * ph); fk([rig.length * .035 * s, mo.alive ? .03 * Math.sin(t * .7) : 0, 0], () => [0, .03 * s, 0], () => [0, 0, 0], () => [0, 0, 0], () => [0, 0, 0], (i, u) => [0, .06 * u * s, 0]); }
     else spineStill(ph, t, md);
@@ -1151,7 +1181,10 @@ CH.makeMotion = function (rig, mo) {
       else if (l.kind === 'arm') poseArm(l, ph, t); else if (l.kind === 'wing') poseWing(l, ph, t);
       else if (l.kind === 'tentacle') poseTent(l, ph, t); else poseSimple(l, ph, t);
     }
-    for (const F of rig.faces || []) { const g = M.mouth(t, F.hI) * F.gape; D[F.jb] = m3mul(D[F.hb], m3axis(F.Z, F.open - g)); attach(F.jb); }   // rest is open by F.open; shut is a turn the other way
+    for (const F of rig.faces || []) { const G = M.gest(t, F.hI), g = M.mouth(t, F.hI) * F.gape; D[F.jb] = m3mul(D[F.hb], m3axis(F.Z, F.open - g)); attach(F.jb);   // rest is open by F.open; shut is a turn the other way
+      if (F.lb != null) { D[F.lb] = m3mul(D[F.hb], m3axis(F.Z, G.snarl * .1)); attach(F.lb); Hd[F.lb] = add(Hd[F.lb], m3v(D[F.hb], add(mul(F.Y, G.snarl * F.L * .05), mul(F.X, -G.snarl * F.L * .02)))); }   // the upper lip slides up and back
+      for (const e of F.ears || []) { const fl = mo.alive ? .25 * Math.pow(Math.max(0, Math.sin(t * .9 + e.sd * 1.9 + F.hI * 2.3)), 24) : 0;   // a flick now and then
+        D[e.b] = m3mul(D[F.hb], m3mul(m3axis(F.Z, .95 * G.ears + fl), m3axis(F.X, e.sd * .4 * G.ears))); attach(e.b); } }
     // living radii: breath and working muscle, applied to the field itself
     const lv = rig.live || (rig.live = new Float32Array(rig.nP).fill(1)), meta = rig.meta;
     const coupled = md === 'gait' && G.bob < 0 && stations.length > 1, bt = coupled ? Math.sin(TAU * ph) : Math.sin(TAU * t / (rig.breathT || 3)) * (mo.alive ? 1 : 0);
@@ -1224,6 +1257,40 @@ CH.posedBounds = function (rig, M) {
   const keep = M.mo.alive; M.mo.alive = 0; const bo = new Float32Array(rig.bones.length * 12), pp = new Float32Array(rig.nP * PS), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (let i = 0; i < 6; i++) { M.pose(i / 6, 0); CH.packPose(rig, bo, pp); for (let p = 0; p < rig.nP; p++) { const o = p * PS, n = pp[o + 15] > .5 ? 3 : 2; for (let c = 0; c < n; c++) { const r = c === 2 ? pp[o + 11] : pp[o + c * 4 + 3] * (n === 2 ? Math.max(1, pp[o + 11]) : 1); for (let a = 0; a < 3; a++) { const v = pp[o + c * 4 + a]; if (v - r < lo[a]) lo[a] = v - r; if (v + r > hi[a]) hi[a] = v + r; } } } }
   M.mo.alive = keep; M.pose(0, 0); return { lo, hi };
+};
+
+// ── Do the gestures do what is expected of them, and in the expected order? Measured from the bones over time, and judged against
+// the animal's own head length, so a house cat and a tiger are held to the same standard. Returns the rows for each gesture.
+CH.gestCheck = function (rig, M) {
+  const F = rig.faces && rig.faces[0]; if (!F || !M.gest) return null;
+  const keepA = M.act, keepL = M.mo.alive, keepJ = M.jawSet; M.mo.alive = 0; M.jawSet = null; M.act = null;
+  const sc = rig.scale || 1, hi = rig.headInfo[0], HL = F.L * sc * 100, cm = v => v * sc * 100, hl = f => (f * HL).toFixed(1) + ' cm', d3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], s3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const ang = (a, b) => Math.acos(clamp(d3(a, b) / Math.sqrt(d3(a, a) * d3(b, b)), -1, 1)) * 57.2958, posed = (b, p) => { const r = m3v(rig.D[b], s3(p, rig.bones[b].head)), H = rig.Hd[b]; return [H[0] + r[0], H[1] + r[1], H[2] + r[2]]; };
+  const sample = t => { M.pose(0, t); const Dh = rig.D[F.hb], f = M.face(t, 0), e = F.ears && F.ears[0], up0 = e && s3(rig.bones[e.b].tail, rig.bones[e.b].head), lp = F.lb != null ? s3(rig.Hd[F.lb], posed(F.hb, rig.bones[F.lb].head)) : [0, 0, 0];
+    return { t, gape: ang(m3v(Dh, F.nA), m3v(rig.D[F.jb], F.nB)), nose: posed(F.hb, hi.tip), lip: cm(Math.hypot(lp[0], lp[1], lp[2])), ear: e ? ang(m3v(rig.D[e.b], up0), m3v(Dh, up0)) : 0, squint: f.squint || 0, pupil: f.pupil || 0, pitch: Math.asin(clamp(m3v(Dh, F.X)[1], -1, 1)) * 57.2958, root: rig.Hd[rig.spine.torso[0]].slice() }; };
+  const rest = sample(-1), run = kind => { M.act = { kind, t0: 0 }; const S = []; for (let t = 0; t <= M.gestLen[kind] + .2; t += 1 / 120) S.push(sample(t)); M.act = null; return S; };
+  const out = { roar: [], bite: [], bad: 0 }, first = (S, f) => { const s = S.find(f); return s ? s.t : 9; }, max = (S, k) => S.reduce((a, s) => s[k] > a[k] ? s : a);
+  { const rows = out.roar, chk = (what, val, ok, exp) => { rows.push({ what, val, ok: !!ok, exp }); if (!ok) out.bad++; };
+    const S = run('roar'), pk = max(S, 'gape'), mL = max(S, 'lip').lip, mE = max(S, 'ear').ear, tOpen = first(S, s => s.gape > .9 * pk.gape), tLip = first(S, s => s.lip > .5 * mL), tJaw = first(S, s => s.gape > .5 * pk.gape), tEar = first(S, s => s.ear > .5 * mE);
+    const held = S.filter(s => s.gape > .8 * pk.gape).length / 120, fwd = cm(Math.max(...S.map(s => s.nose[0])) - rest.nose[0]), end = S[S.length - 1], sq = max(S, 'squint').squint * .6, pu = max(S, 'pupil').pupil * .6;
+    chk('mouth opens to', pk.gape.toFixed(0) + ' deg', pk.gape > 38 && pk.gape < 58, '38 to 58 deg (wide, short of full gape)'); chk('and holds above 80% of that for', held.toFixed(2) + ' s', held > 1.2, 'more than 1.2 s');
+    chk('upper lip lifts off the canines by', mL.toFixed(1) + ' cm', mL > .026 * HL, 'more than ' + hl(.026)); chk('lips start before the jaw (half-way times)', tLip.toFixed(2) + ' / ' + tJaw.toFixed(2) + ' s', tLip <= tJaw, 'lip first');
+    chk('ears flatten by', mE.toFixed(0) + ' deg', mE > 35, 'more than 35 deg'); chk('ears go back before the mouth is open', tEar.toFixed(2) + ' / ' + tOpen.toFixed(2) + ' s', tEar < tOpen, 'ears first');
+    chk('eyes narrow by', (sq * 100).toFixed(0) + '%', sq > .25, 'more than 25% of the opening'); chk('pupils widen by', (pu * 100).toFixed(0) + '%', pu > .3, 'more than 30%');
+    chk('nose pushes forward by', fwd.toFixed(0) + ' cm', fwd > .1 * HL, 'more than ' + hl(.1)); chk('head lifts during the roar by', (pk.pitch - rest.pitch).toFixed(0) + ' deg', pk.pitch - rest.pitch > 3, 'more than 3 deg');
+    chk('everything is back at the end (gape, lip, ear)', end.gape.toFixed(1) + ' / ' + end.lip.toFixed(1) + ' / ' + end.ear.toFixed(1), end.gape < 1 && end.lip < .1 && end.ear < 1, 'all near zero');
+    out.roarSum = 'opens ' + pk.gape.toFixed(0) + '\u00b0 for ' + held.toFixed(1) + ' s; lip up ' + mL.toFixed(1) + ' cm; ears back ' + mE.toFixed(0) + '\u00b0'; }
+  { const rows = out.bite, chk = (what, val, ok, exp) => { rows.push({ what, val, ok: !!ok, exp }); if (!ok) out.bad++; };
+    const S = run('bite'), far = S.reduce((a, s) => s.nose[0] > a.nose[0] ? s : a), reach = cm(far.nose[0] - rest.nose[0]), back = cm(rest.nose[0] - Math.min(...S.filter(s => s.t < far.t).map(s => s.nose[0]), rest.nose[0])), pk = max(S, 'gape');
+    const tShut = first(S, s => s.t > pk.t && s.gape < 5), wide = [...S].reverse().find(s => s.t < tShut && s.gape > .9 * pk.gape), tWide = wide ? wide.t : 0, drop = cm(rest.nose[1] - Math.min(...S.map(s => s.nose[1]))), body = cm(Math.max(...S.map(s => s.root[0])) - rest.root[0]), end = S[S.length - 1];
+    const atSnap = S.find(s => s.t >= tShut) || end, rSnap = cm(atSnap.nose[0] - rest.nose[0]);
+    chk('rocks back first by', back.toFixed(0) + ' cm', back > .04 * HL, 'more than ' + hl(.04)); chk('then the nose travels forward by', reach.toFixed(0) + ' cm', reach > .42 * HL, 'more than ' + hl(.42) + ' (0.42 head lengths)');
+    chk('of which the body itself moves', body.toFixed(0) + ' cm', body > .2 * HL, 'more than ' + hl(.2)); chk('mouth opens on the way in to', pk.gape.toFixed(0) + ' deg', pk.gape > 40, 'more than 40 deg');
+    chk('mouth is widest before full reach', pk.t.toFixed(2) + ' / ' + far.t.toFixed(2) + ' s', pk.t <= far.t + .02, 'open first'); chk('jaw snaps from wide to shut in', ((tShut - tWide) * 1000).toFixed(0) + ' ms', tShut - tWide < .12, 'under 120 ms');
+    chk('and shuts at full reach (reach at the snap)', rSnap.toFixed(0) + ' cm', rSnap > .85 * reach, 'within 15% of the furthest point'); chk('the head comes down with the bite by', drop.toFixed(0) + ' cm', drop > .13 * HL, 'more than ' + hl(.13));
+    chk('everything is back at the end (gape, nose, ear)', end.gape.toFixed(1) + ' / ' + cm(Math.abs(end.nose[0] - rest.nose[0])).toFixed(1) + ' / ' + end.ear.toFixed(1), end.gape < 1 && cm(Math.abs(end.nose[0] - rest.nose[0])) < 1 && end.ear < 1, 'all near zero');
+    out.biteSum = 'reaches ' + reach.toFixed(0) + ' cm; jaw shuts in ' + ((tShut - tWide) * 1000).toFixed(0) + ' ms at full reach'; }
+  M.act = keepA; M.mo.alive = keepL; M.jawSet = keepJ; M.pose(0, 0); return out;
 };
 
 // ───────────────────────── skin: vertices learn their bones, their flesh and their body coordinates ─────────────────────────
@@ -2516,10 +2583,10 @@ void main() {
 // would be, it fades instead, so whiskers stay fine close up and do not turn into wire from far away.
 const VS_HAIR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aP; layout(location=1) in vec3 aT; layout(location=2) in vec4 aS;   // aS: side, distance along 0-1, a random phase, radius
-uniform mat4 uVP; uniform mat3 uHD; uniform vec3 uHH, uHh; uniform vec4 uVw;   // uVw: viewport in pixels, time, pixels per unit at distance 1
+uniform mat4 uVP; uniform mat3 uHD[2]; uniform vec3 uHH[2], uHh[2]; uniform vec4 uVw;   // two carriers: the skull (0) and the upper lip (1). uVw: viewport in pixels, time, pixels per unit at distance 1
 out vec3 vK;
-void main() { float u = aS.y; vec3 w = uHH + uHD * (aP - uHh), t = uHD * aT;
-  w += uHD * vec3(0., 1., 0.) * (sin(uVw.z * 1.9 + aS.z * 6.28) * .5 + sin(uVw.z * 6.3 + aS.z * 40.) * .2) * u * u * aS.w * 6.;   // the tips tremble a little
+void main() { float u = aS.y, ph = fract(aS.z); int b = aS.z > 1.5 ? 1 : 0; vec3 w = uHH[b] + uHD[b] * (aP - uHh[b]), t = uHD[b] * aT;
+  w += uHD[b] * vec3(0., 1., 0.) * (sin(uVw.z * 1.9 + ph * 6.28) * .5 + sin(uVw.z * 6.3 + ph * 40.) * .2) * u * u * aS.w * 6.;   // the tips tremble a little
   vec4 c0 = uVP * vec4(w, 1.), c1 = uVP * vec4(w + t * .002, 1.); vec2 dir = (c1.xy / c1.w - c0.xy / c0.w) * uVw.xy; dir = normalize(dir + vec2(1e-6, 0.)); vec2 nr = vec2(-dir.y, dir.x);
   float tp = 1. - .85 * u * u, px = aS.w * tp * uVw.w / max(c0.w, 1e-4), wpx = max(px, .7 * (.55 + .45 * tp));
   c0.xy += nr * aS.x * wpx / uVw.xy * 2. * c0.w; gl_Position = c0; vK = vec3(aS.x, u, clamp(px / wpx, .0, 1.)); }`;
@@ -2533,7 +2600,7 @@ const hairMesh = rig => { const V = [], I = [], ranges = [];
     for (const h of F.hairs || []) { const n = 10, v0 = V.length / 10; let prev = h.p;
       for (let i = 0; i <= n; i++) { const u = i / n, b = h.curl * h.len * u * u, p = [h.p[0] + h.d[0] * h.len * u + h.bend[0] * b, h.p[1] + h.d[1] * h.len * u + h.bend[1] * b, h.p[2] + h.d[2] * h.len * u + h.bend[2] * b];
         const t = [h.d[0] + h.bend[0] * 2 * h.curl * u, h.d[1] + h.bend[1] * 2 * h.curl * u, h.d[2] + h.bend[2] * 2 * h.curl * u];
-        for (const sd of [-1, 1]) V.push(p[0], p[1], p[2], t[0], t[1], t[2], sd, u, h.ph, h.r); }
+        for (const sd of [-1, 1]) V.push(p[0], p[1], p[2], t[0], t[1], t[2], sd, u, Math.min(.999, h.ph) + (h.lip ? 2 : 0), h.r); }
       for (let i = 0; i < n; i++) { const a = v0 + i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     ranges.push([i0, I.length - i0]); });
   return { V: new Float32Array(V), I: new Uint16Array(I), ranges }; };
@@ -2576,7 +2643,7 @@ uniform vec3 uCam, uSun, uSunC, uSkyC, uGndC, uFogC;
 uniform mat4 uLVP; uniform sampler2DShadow uShadow;
 uniform vec4 uC0, uC1, uC2, uC3, uCk, uCe, uCg, uC0b, uCh, uCt, uCb;
 uniform int uSurf, uSurf2, uPat, uDebug, uNEye, uNSpot, uNMou, uGrain, uWater;
-uniform float uPBreak; uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
+uniform float uPBreak, uSnarl; uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
 uniform float uPhase, uTime, uShell, uGirth, uBodyN, uLimbN, uSH, uST, uSeg, uFurDen, uEyeGlow, uAlpha, uShadowOn, uWaveN;
 uniform vec4 uEyeC[8], uEyeD[8], uEyeU[8], uEyeS[8], uSpot[8], uMouP[4], uMouN[4], uMouA[4];
 uniform vec4 uMthJ, uMthA, uMthB, uMthF, uMthG, uMthP; uniform vec3 uMthZ;
@@ -2709,6 +2776,7 @@ void main() {
     // the nose: a bare pad on the front of it, widest at the top and narrowing to the cleft of the lip, dark at its rim
     vec3 dq = (vR - uNoseP.xyz) / uNoseP.w; float qx = dot(dq, uFaceX), qy = dot(dq, uFaceY), qz = abs(dot(dq, uMthZ)), wd = .95 - .5 * clamp(.2 - qy, 0., 1.), dn = max(qz / wd, max((qy - .1) / .42, (-qy - .35) / .5));
     float np = (1. - smoothstep(.9, 1., dn)) * smoothstep(.05, .2, qx); fc = mix(fc, mix(vec3(.46, .25, .25), vec3(.07, .04, .04), smoothstep(.6, .95, dn)), np); bare = np;
+    if (uSnarl > 0.) fc *= 1. - .62 * uSnarl * smoothstep(.56, .68, fx) * (1. - smoothstep(.86, .92, fx)) * (1. - smoothstep(.08, .17, az)) * smoothstep(ny0 - .02, ny0 + .06, fy) * smoothstep(.55, .92, sin(fx * 118. - az * 70. + n1 * 2.) * .5 + .5);   // a snarl creases the bridge of the nose: a few folds, bent back at the sides
     float ph = (1. - smoothstep(.006, .014, az)) * smoothstep(.86, .9, fx) * step(qy, -.6) * step(.0, below);   // the cleft under the nose
     fc = mix(fc, vec3(.04, .03, .03), ph * .85);
     col = mix(col, fc, smoothstep(.0, .14, fx)); }
@@ -2950,9 +3018,9 @@ CH.createRenderer = function (canvas, opt) {
       Gloss: sk.gloss ?? .4, Bump: sk.bump ?? .7, Wrinkle: sk.wrinkle ?? .5, Irid: sk.irid ?? 0, Glow: sk.glow ?? 0, Pulse: sk.pulse ?? 0, Cracks: sk.cracks ?? 0, EyeGlow: (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0,
       Girth: g, BodyN: total / g, LimbN: rig.hipH / g * 1.2, SH: sHead, ST: sTail, Seg: sk.surface === 'chitin' && T.segs > 2 ? total / (T.len / T.segs) : 0, FurDen: 30 / Math.max(.25, Math.sqrt(furLen * 5 + .2)), furLen: furLen * g * .9, WaveN: 1 / (total / g) * 1.2 };
     const ey = rig.eyes.slice(0, 8), spn = rig.spots.slice(0, 8), mo = rig.mouths.slice(0, 4);
-    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); R.skin.eyeU = new Float32Array(32); R.skin.eyeS = new Float32Array(32); R.skin.eyeT = new Float32Array(32); R.skin.eyeG = new Float32Array(32); R.skin.eyeM = new Float32Array(72); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, +e.slit || 0], i * 4); const G = e.G = eyeGeom(e); R.skin.eyeU.set([...(e.up || [0, 1, 0]), G ? G.hole : -1], i * 4); R.skin.eyeS.set(G && G.cut ? [e.c[0] - e.dir[0] * e.r * G.back, e.c[1] - e.dir[1] * e.r * G.back, e.c[2] - e.dir[2] * e.r * G.back, 1] : [0, 0, 0, -1], i * 4);
+    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); R.skin.eyeU = new Float32Array(32); R.skin.eyeS = new Float32Array(32); R.skin.eyeP = new Float32Array(8); R.skin.eyeT = new Float32Array(32); R.skin.eyeG = new Float32Array(32); R.skin.eyeM = new Float32Array(72); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, +e.slit || 0], i * 4); const G = e.G = eyeGeom(e); R.skin.eyeU.set([...(e.up || [0, 1, 0]), G ? G.hole : -1], i * 4); R.skin.eyeS.set(G && G.cut ? [e.c[0] - e.dir[0] * e.r * G.back, e.c[1] - e.dir[1] * e.r * G.back, e.c[2] - e.dir[2] * e.r * G.back, 1] : [0, 0, 0, -1], i * 4);
       if (G && G.cut) { const b = rig.bones[e.bone], hd = [b.tail[0] - b.head[0], b.tail[1] - b.head[1], b.tail[2] - b.head[2]], u = e.up, d = e.dir, rt = [u[1] * d[2] - u[2] * d[1], u[2] * d[0] - u[0] * d[2], u[0] * d[1] - u[1] * d[0]];   // which way along the eye is the nose: the inner corner
-        R.skin.eyeT.set([G.round ? -1 : e.tall ?? .5, Math.tan((e.slant ?? 0) * Math.PI / 180), rt[0] * hd[0] + rt[1] * hd[1] + rt[2] * hd[2] > 0 ? -1 : 1, G.P], i * 4); } }); R.skin.nEye = ey.length;
+        R.skin.eyeP[i] = G.P; R.skin.eyeT.set([G.round ? -1 : e.tall ?? .5, Math.tan((e.slant ?? 0) * Math.PI / 180), rt[0] * hd[0] + rt[1] * hd[1] + rt[2] * hd[2] > 0 ? -1 : 1, G.P], i * 4); } }); R.skin.nEye = ey.length;
     R.skin.eyes = ey.slice(0, 8); R.skin.eyeRGB = lin(sk.eye || ({ fur: '#3b2616', hide: '#3b2616', chitin: '#15100c' })[sk.surface] || '#c8922e');   /* unspecified: dark in mammals and arthropods, amber otherwise */ R.skin.lidRGB = lin(sk.head || sk.base || '#777777'); R.skin.lidRGB2 = lin(sk.pat || sk.base || '#777777'); R.skin.eyeGlowK = (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0;
     { const F = rig.faces && rig.faces[0], Z4 = [0, 0, 0, 0];   // the mouth, for the body shader: static, in rest space
       Object.assign(R.skin, F ? { MthJ: [...F.J, F.L], MthA: [...F.nA, F.xc], MthB: [...F.nB, F.reach], MthF: [...F.fA, F.hw], MthG: [...F.fB, 1], MthP: [F.hwIn, F.fIn, F.paint && F.ear ? F.ear[3] : 0, 0], MthZ: F.Z.slice() } : { MthJ: Z4, MthA: Z4, MthB: Z4, MthF: Z4, MthG: Z4, MthP: Z4, MthZ: [0, 0, 1] });
@@ -3032,7 +3100,8 @@ CH.createRenderer = function (canvas, opt) {
     const VP = M4.mul(M4.persp(c.fov, W / H, c.dist * .05, c.dist * 12 + cur.rad * 8), M4.look(eye, c.tgt, [0, 1, 0]));
     const sun = norm([.45, .82, .5]), sr = cur.rad * 1.35, sc = [c.tgt[0], Math.max(c.tgt[1], sr * .3), c.tgt[2]];
     const LVP = M4.mul(M4.ortho(-sr, sr, -sr, sr, .1, sr * 6), M4.look(madd(sc, sun, sr * 3), sc, [0, 1, 0]));
-    sk.open = st.face ? 1 - (st.face.blink || 0) : 1; if (sk.eyeS) for (let i = 0; i < sk.nEye; i++) if (sk.eyeS[i * 4 + 3] >= 0) sk.eyeS[i * 4 + 3] = sk.eyes[i].lid ? sk.open : 1;
+    sk.open = st.face ? (1 - (st.face.blink || 0)) * (1 - .6 * (st.face.squint || 0)) : 1; sk.Snarl = (st.face && st.face.snarl) || 0;
+    if (sk.eyeP) for (let i = 0; i < sk.nEye; i++) sk.eyeT[i * 4 + 3] = sk.eyeP[i] * (1 + .6 * ((st.face && st.face.pupil) || 0));   // pupils widen in a threat if (sk.eyeS) for (let i = 0; i < sk.nEye; i++) if (sk.eyeS[i * 4 + 3] >= 0) sk.eyeS[i * 4 + 3] = sk.eyes[i].lid ? sk.open : 1;
     // Eyes that live in the skin are shaded in the head's own frame: where each is looking now, and how the head is turned.
     (sk.eyes || []).forEach((e, i) => { const K = e.G; if (!K || !K.cut) return; const D = (rig.D && rig.D[e.bone]) || [1, 0, 0, 0, 1, 0, 0, 0, 1], h = rig.bones[e.bone].head, H = (rig.Hd && rig.Hd[e.bone]) || h, fe = (st.face && st.face.each && st.face.each[i]) || st.face || {};
       const ya = fe.yaw || 0, cy = Math.cos(ya), sy = Math.sin(ya), k = e.up, d = e.dir, kd = k[0] * d[0] + k[1] * d[1] + k[2] * d[2], x = [k[1] * d[2] - k[2] * d[1], k[2] * d[0] - k[0] * d[2], k[0] * d[1] - k[1] * d[0]];
@@ -3094,7 +3163,7 @@ CH.createRenderer = function (canvas, opt) {
     if (dbg < 2 && hair && cur.rig.D && cur.rig.faces) { const rig = cur.rig;   // whiskers last, over the fur they grow out of
       gl.useProgram(pHair.p); gl.uniformMatrix4fv(pHair.u.uVP, false, VP); set(pHair, light); gl.uniform3fv(pHair.u.uHC, hair.col); gl.uniform4f(pHair.u.uVw, W, H, st.time || 0, H * .5 / Math.tan(c.fov / 2));
       gl.bindVertexArray(hairVao); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      rig.faces.forEach((F, i) => { const Dh = rig.D[F.hb]; if (!Dh || !hair.ranges[i] || !hair.ranges[i][1]) return; gl.uniformMatrix3fv(pHair.u.uHD, false, Dh); gl.uniform3fv(pHair.u.uHH, rig.Hd[F.hb]); gl.uniform3fv(pHair.u.uHh, rig.bones[F.hb].head);
+      rig.faces.forEach((F, i) => { const Dh = rig.D[F.hb]; if (!Dh || !hair.ranges[i] || !hair.ranges[i][1]) return; const lb = F.lb != null && rig.D[F.lb] ? F.lb : F.hb; gl.uniformMatrix3fv(pHair.u.uHD, false, new Float32Array([...Dh, ...rig.D[lb]])); gl.uniform3fv(pHair.u.uHH, new Float32Array([...rig.Hd[F.hb], ...rig.Hd[lb]])); gl.uniform3fv(pHair.u.uHh, new Float32Array([...rig.bones[F.hb].head, ...rig.bones[lb].head]));
         gl.drawElements(gl.TRIANGLES, hair.ranges[i][1], gl.UNSIGNED_SHORT, hair.ranges[i][0] * 2); });
       gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);
     }
@@ -3178,6 +3247,8 @@ CH.startApp = function (saved) {
     try { const C = S.lab && R.coherence && R.coherence({ phase: S.phase, time: S.time, face: S.M.face ? S.M.face(S.time, 0) : null, redraw: 1 });
       if (C && C.zones.length > 1) { const z = C.zones.slice().reverse(), cmf = v => (v * 100).toFixed(v < .1 ? 1 : 0), sp = z.filter(q => q.spacing).map(q => cmf(q.spacing)).join(' > '), fur = z.map(q => cmf(q.fur)).join(' > ');
         S.lab.rows.push({ k: 'coat, trunk to face', note: C.problems[0] || (C.notes[0] ? 'by design: ' + C.notes[0] : 'marks, ground colour and fur change by steps'), v: (sp ? 'marks every ' + sp + ' cm' : 'no marks to compare') + (S.g.skin.furLen > 0 ? '; fur ' + fur + ' cm' : ''), exp: 'steps, not jumps', ok: C.problems.length ? 'warn' : 'ok' }); } } catch (e) { console.error(e); }
+    // and the gestures of an animal with a face: do a roar and a bite happen in the right order, at the right size?
+    try { const G = S.lab && CH.gestCheck && CH.gestCheck(S.rig, S.M); if (G) for (const k of ['roar', 'bite']) { const off = G[k].filter(r => !r.ok); S.lab.rows.push({ k, note: off.length ? off[0].what + ' ' + off[0].val + ', expected ' + off[0].exp : G[k].length + ' timing and size checks pass', v: G[k + 'Sum'], exp: k === 'roar' ? 'lips and ears lead, wide, held' : 'back, lunge, snap at full reach', ok: off.length ? 'warn' : 'ok' }); } } catch (e) { console.error(e); }
     paintLab(); }
 
   // ── summon from words
@@ -3285,7 +3356,8 @@ CH.startApp = function (saved) {
   for (const k of ['base', 'belly', 'pat', 'eye', 'keratin', 'glowC']) $('#c-' + k).oninput = e => setSkin(k, e.target.value);
   $('#m-gait').onchange = e => { S.spec.motion = S.spec.motion || {}; S.spec.motion.gait = e.target.value; apply(); };
   $('#mouth-row').append(slider('m-jaw', 'Hold mouth open', 0, 1, .01, v => { S.jawSet = v > .01 ? v : null; })); $('#m-jaw').value = 0;
-  $('#roar').onclick = () => { S.jawSet = null; $('#m-jaw').value = 0; $('#m-jaw').nextElementSibling.textContent = ''; S.roarAt = S.time; if (!S.playing) $('#play').click(); };
+  const act = kind => () => { S.jawSet = null; $('#m-jaw').value = 0; $('#m-jaw').nextElementSibling.textContent = ''; S.act = { kind, t0: S.time + .05 }; if (!S.playing) $('#play').click(); };
+  $('#roar').onclick = act('roar'); $('#bite').onclick = act('bite');
   $('#torture').onclick = () => { S.spec.motion = Object.assign({}, S.spec.motion, { gait: S.M.name === 'contort' ? 'auto' : 'contort' }); apply(); };
   $$('#steppers button').forEach(b => b.onclick = () => { const k = b.dataset.k, d = +b.dataset.d; S.spec.add = S.spec.add || {}; if (k === 'legs') { const n = S.rig.limbs.filter(l => l.kind === 'leg').length; S.spec.add.legs = clamp((Math.round(n / 2) + d) * 2, 2, 44); } else S.spec.add.heads = clamp((S.g.body.heads || 1) + d, 1, 5); later(150); });
   $$('#toggles button').forEach(b => b.onclick = () => { const k = b.dataset.k, a = S.spec.add = S.spec.add || {}, on = b.getAttribute('aria-pressed') === 'true';
@@ -3349,7 +3421,7 @@ CH.startApp = function (saved) {
     const dt = Math.min(typed ? .13 : .05, (now - last) / 1000); last = now; if (!S.rig || !S.M || document.hidden || S.lost) return;
     const M = S.M, auto = Math.min(1, 2.2 * M.T), ts = (S.speed || auto) * (S.playing ? 1 : 0);
     S.phase = frac(S.phase + dt * ts / M.T); S.time += dt * (S.playing ? Math.max(ts, .35) : 0);
-    M.jawSet = S.jawSet; M.roarAt = S.roarAt;   // the mouth is the user's to hold open or to throw a roar with
+    M.jawSet = S.jawSet; M.act = S.act;   // the mouth is the user's to hold open; a roar or a bite is thrown with S.act
     M.pose(S.phase, S.time);
     R.off[0] += M.dir[0] * M.v * dt * ts; R.off[1] += M.dir[2] * M.v * dt * ts;
     const legs = S.rig.limbs; let li = 0;
@@ -3404,24 +3476,29 @@ CH.exportGLB = function (rig, geo, M, colors, name) {
   for (let i = 0; i < nb; i++) { const b = B[i], p = b.parent >= 0 ? B[b.parent].head : [0, 0, 0]; nodes.push({ name: b.name, translation: [(b.head[0] - p[0]) * sc, (b.head[1] - p[1]) * sc, (b.head[2] - p[2]) * sc] }); }
   for (let i = 0; i < nb; i++) { const p = B[i].parent; (p >= 0 ? (nodes[p + 1].children || (nodes[p + 1].children = [])) : nodes[0].children).push(i + 1); }
   nodes.push({ name: 'skin', mesh: 0, skin: 0 });
-  // one gait cycle, sampled from the same phase function the viewer uses
-  const keep = M.mo.alive; M.mo.alive = 0; const times = new Float32Array(F + 1), rot = [], tr = [];
-  for (let i = 0; i < nb; i++) { rot.push(new Float32Array((F + 1) * 4)); tr.push(new Float32Array((F + 1) * 3)); }
-  for (let f = 0; f <= F; f++) {
-    times[f] = M.T * f / F; M.pose(f / F % 1, 0);
-    for (let i = 0; i < nb; i++) {
-      const p = B[i].parent, d = rig.D[i], h = rig.Hd[i];
-      const lr = p >= 0 ? m3mul(m3t(rig.D[p]), d) : d, lt = p >= 0 ? m3v(m3t(rig.D[p]), sub(h, rig.Hd[p])) : h, q = quatOf(lr);
-      if (f) { const o = (f - 1) * 4, r = rot[i]; if (r[o] * q[0] + r[o + 1] * q[1] + r[o + 2] * q[2] + r[o + 3] * q[3] < 0) { q[0] = -q[0]; q[1] = -q[1]; q[2] = -q[2]; q[3] = -q[3]; } }
-      rot[i].set(q, f * 4); tr[i].set([lt[0] * sc, lt[1] * sc, lt[2] * sc], f * 3);
+  // The clips, sampled from the same functions the viewer uses: one gait cycle, and for an animal with a skull-built face each of its
+  // gestures (roar, bite). What a gesture does to the eyes is paint, so it is not in the file; the jaw, lips, ears, neck and body are.
+  const keep = M.mo.alive, keepAct = M.act; M.mo.alive = 0; M.act = null;
+  const clip = (cname, dur, n, poseAt) => { const times = new Float32Array(n + 1), rot = [], tr = [];
+    for (let i = 0; i < nb; i++) { rot.push(new Float32Array((n + 1) * 4)); tr.push(new Float32Array((n + 1) * 3)); }
+    for (let f = 0; f <= n; f++) {
+      times[f] = dur * f / n; poseAt(f / n);
+      for (let i = 0; i < nb; i++) {
+        const p = B[i].parent, d = rig.D[i], h = rig.Hd[i];
+        const lr = p >= 0 ? m3mul(m3t(rig.D[p]), d) : d, lt = p >= 0 ? m3v(m3t(rig.D[p]), sub(h, rig.Hd[p])) : h, q = quatOf(lr);
+        if (f) { const o = (f - 1) * 4, r = rot[i]; if (r[o] * q[0] + r[o + 1] * q[1] + r[o + 2] * q[2] + r[o + 3] * q[3] < 0) { q[0] = -q[0]; q[1] = -q[1]; q[2] = -q[2]; q[3] = -q[3]; } }
+        rot[i].set(q, f * 4); tr[i].set([lt[0] * sc, lt[1] * sc, lt[2] * sc], f * 3);
+      }
     }
-  }
-  M.mo.alive = keep; M.pose(0, 0);
-  const aT = A(times, 5126, 'SCALAR', F + 1, { min: [0], max: [times[F]] }), samplers = [], channels = [];
-  for (let i = 0; i < nb; i++) { samplers.push({ input: aT, output: A(rot[i], 5126, 'VEC4', F + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'rotation' } }); samplers.push({ input: aT, output: A(tr[i], 5126, 'VEC3', F + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'translation' } }); }
+    const aT = A(times, 5126, 'SCALAR', n + 1, { min: [0], max: [times[n]] }), samplers = [], channels = [];
+    for (let i = 0; i < nb; i++) { samplers.push({ input: aT, output: A(rot[i], 5126, 'VEC4', n + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'rotation' } }); samplers.push({ input: aT, output: A(tr[i], 5126, 'VEC3', n + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'translation' } }); }
+    return { name: cname, samplers, channels }; };
+  const animations = [clip(M.name, M.T, F, u => M.pose(u % 1, 0))];
+  if (rig.faces && rig.faces.length && M.gestLen) for (const k of Object.keys(M.gestLen)) { const L = M.gestLen[k]; M.act = { kind: k, t0: 0 }; animations.push(clip(k, L, Math.round(L * 30), u => M.pose(0, u * L))); M.act = null; }
+  M.mo.alive = keep; M.act = keepAct; M.pose(0, 0);
   const attr = { POSITION: aPos, NORMAL: aNrm, JOINTS_0: aJnt, WEIGHTS_0: aWgt }; if (aCol >= 0) attr.COLOR_0 = aCol;
   const gltf = { asset: { version: '2.0', generator: 'Chimera creature engine' }, scene: 0, scenes: [{ nodes: [0, nb + 1] }], nodes, meshes: [{ name: 'skin', primitives: [{ attributes: attr, indices: aIdx, material: 0 }] }], materials: [{ name: 'skin', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: .7 } }],
-    skins: [{ joints: B.map((_, i) => i + 1), inverseBindMatrices: aIbm, skeleton: 1 }], animations: [{ name: M.name, samplers, channels }], accessors: acc, bufferViews: views, buffers: [{ byteLength: off }] };
+    skins: [{ joints: B.map((_, i) => i + 1), inverseBindMatrices: aIbm, skeleton: 1 }], animations, accessors: acc, bufferViews: views, buffers: [{ byteLength: off }] };
   let js = new TextEncoder().encode(JSON.stringify(gltf)); const jp = (4 - js.length % 4) % 4; if (jp) { const t = new Uint8Array(js.length + jp).fill(32); t.set(js); js = t; }
   const out = new Uint8Array(12 + 8 + js.length + 8 + off), dv = new DataView(out.buffer);
   dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true); dv.setUint32(12, js.length, true); dv.setUint32(16, 0x4E4F534A, true); out.set(js, 20);

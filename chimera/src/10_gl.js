@@ -236,10 +236,10 @@ void main() {
 // would be, it fades instead, so whiskers stay fine close up and do not turn into wire from far away.
 const VS_HAIR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aP; layout(location=1) in vec3 aT; layout(location=2) in vec4 aS;   // aS: side, distance along 0-1, a random phase, radius
-uniform mat4 uVP; uniform mat3 uHD; uniform vec3 uHH, uHh; uniform vec4 uVw;   // uVw: viewport in pixels, time, pixels per unit at distance 1
+uniform mat4 uVP; uniform mat3 uHD[2]; uniform vec3 uHH[2], uHh[2]; uniform vec4 uVw;   // two carriers: the skull (0) and the upper lip (1). uVw: viewport in pixels, time, pixels per unit at distance 1
 out vec3 vK;
-void main() { float u = aS.y; vec3 w = uHH + uHD * (aP - uHh), t = uHD * aT;
-  w += uHD * vec3(0., 1., 0.) * (sin(uVw.z * 1.9 + aS.z * 6.28) * .5 + sin(uVw.z * 6.3 + aS.z * 40.) * .2) * u * u * aS.w * 6.;   // the tips tremble a little
+void main() { float u = aS.y, ph = fract(aS.z); int b = aS.z > 1.5 ? 1 : 0; vec3 w = uHH[b] + uHD[b] * (aP - uHh[b]), t = uHD[b] * aT;
+  w += uHD[b] * vec3(0., 1., 0.) * (sin(uVw.z * 1.9 + ph * 6.28) * .5 + sin(uVw.z * 6.3 + ph * 40.) * .2) * u * u * aS.w * 6.;   // the tips tremble a little
   vec4 c0 = uVP * vec4(w, 1.), c1 = uVP * vec4(w + t * .002, 1.); vec2 dir = (c1.xy / c1.w - c0.xy / c0.w) * uVw.xy; dir = normalize(dir + vec2(1e-6, 0.)); vec2 nr = vec2(-dir.y, dir.x);
   float tp = 1. - .85 * u * u, px = aS.w * tp * uVw.w / max(c0.w, 1e-4), wpx = max(px, .7 * (.55 + .45 * tp));
   c0.xy += nr * aS.x * wpx / uVw.xy * 2. * c0.w; gl_Position = c0; vK = vec3(aS.x, u, clamp(px / wpx, .0, 1.)); }`;
@@ -253,7 +253,7 @@ const hairMesh = rig => { const V = [], I = [], ranges = [];
     for (const h of F.hairs || []) { const n = 10, v0 = V.length / 10; let prev = h.p;
       for (let i = 0; i <= n; i++) { const u = i / n, b = h.curl * h.len * u * u, p = [h.p[0] + h.d[0] * h.len * u + h.bend[0] * b, h.p[1] + h.d[1] * h.len * u + h.bend[1] * b, h.p[2] + h.d[2] * h.len * u + h.bend[2] * b];
         const t = [h.d[0] + h.bend[0] * 2 * h.curl * u, h.d[1] + h.bend[1] * 2 * h.curl * u, h.d[2] + h.bend[2] * 2 * h.curl * u];
-        for (const sd of [-1, 1]) V.push(p[0], p[1], p[2], t[0], t[1], t[2], sd, u, h.ph, h.r); }
+        for (const sd of [-1, 1]) V.push(p[0], p[1], p[2], t[0], t[1], t[2], sd, u, Math.min(.999, h.ph) + (h.lip ? 2 : 0), h.r); }
       for (let i = 0; i < n; i++) { const a = v0 + i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     ranges.push([i0, I.length - i0]); });
   return { V: new Float32Array(V), I: new Uint16Array(I), ranges }; };
@@ -296,7 +296,7 @@ uniform vec3 uCam, uSun, uSunC, uSkyC, uGndC, uFogC;
 uniform mat4 uLVP; uniform sampler2DShadow uShadow;
 uniform vec4 uC0, uC1, uC2, uC3, uCk, uCe, uCg, uC0b, uCh, uCt, uCb;
 uniform int uSurf, uSurf2, uPat, uDebug, uNEye, uNSpot, uNMou, uGrain, uWater;
-uniform float uPBreak; uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
+uniform float uPBreak, uSnarl; uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
 uniform float uPhase, uTime, uShell, uGirth, uBodyN, uLimbN, uSH, uST, uSeg, uFurDen, uEyeGlow, uAlpha, uShadowOn, uWaveN;
 uniform vec4 uEyeC[8], uEyeD[8], uEyeU[8], uEyeS[8], uSpot[8], uMouP[4], uMouN[4], uMouA[4];
 uniform vec4 uMthJ, uMthA, uMthB, uMthF, uMthG, uMthP; uniform vec3 uMthZ;
@@ -429,6 +429,7 @@ void main() {
     // the nose: a bare pad on the front of it, widest at the top and narrowing to the cleft of the lip, dark at its rim
     vec3 dq = (vR - uNoseP.xyz) / uNoseP.w; float qx = dot(dq, uFaceX), qy = dot(dq, uFaceY), qz = abs(dot(dq, uMthZ)), wd = .95 - .5 * clamp(.2 - qy, 0., 1.), dn = max(qz / wd, max((qy - .1) / .42, (-qy - .35) / .5));
     float np = (1. - smoothstep(.9, 1., dn)) * smoothstep(.05, .2, qx); fc = mix(fc, mix(vec3(.46, .25, .25), vec3(.07, .04, .04), smoothstep(.6, .95, dn)), np); bare = np;
+    if (uSnarl > 0.) fc *= 1. - .62 * uSnarl * smoothstep(.56, .68, fx) * (1. - smoothstep(.86, .92, fx)) * (1. - smoothstep(.08, .17, az)) * smoothstep(ny0 - .02, ny0 + .06, fy) * smoothstep(.55, .92, sin(fx * 118. - az * 70. + n1 * 2.) * .5 + .5);   // a snarl creases the bridge of the nose: a few folds, bent back at the sides
     float ph = (1. - smoothstep(.006, .014, az)) * smoothstep(.86, .9, fx) * step(qy, -.6) * step(.0, below);   // the cleft under the nose
     fc = mix(fc, vec3(.04, .03, .03), ph * .85);
     col = mix(col, fc, smoothstep(.0, .14, fx)); }
@@ -670,9 +671,9 @@ CH.createRenderer = function (canvas, opt) {
       Gloss: sk.gloss ?? .4, Bump: sk.bump ?? .7, Wrinkle: sk.wrinkle ?? .5, Irid: sk.irid ?? 0, Glow: sk.glow ?? 0, Pulse: sk.pulse ?? 0, Cracks: sk.cracks ?? 0, EyeGlow: (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0,
       Girth: g, BodyN: total / g, LimbN: rig.hipH / g * 1.2, SH: sHead, ST: sTail, Seg: sk.surface === 'chitin' && T.segs > 2 ? total / (T.len / T.segs) : 0, FurDen: 30 / Math.max(.25, Math.sqrt(furLen * 5 + .2)), furLen: furLen * g * .9, WaveN: 1 / (total / g) * 1.2 };
     const ey = rig.eyes.slice(0, 8), spn = rig.spots.slice(0, 8), mo = rig.mouths.slice(0, 4);
-    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); R.skin.eyeU = new Float32Array(32); R.skin.eyeS = new Float32Array(32); R.skin.eyeT = new Float32Array(32); R.skin.eyeG = new Float32Array(32); R.skin.eyeM = new Float32Array(72); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, +e.slit || 0], i * 4); const G = e.G = eyeGeom(e); R.skin.eyeU.set([...(e.up || [0, 1, 0]), G ? G.hole : -1], i * 4); R.skin.eyeS.set(G && G.cut ? [e.c[0] - e.dir[0] * e.r * G.back, e.c[1] - e.dir[1] * e.r * G.back, e.c[2] - e.dir[2] * e.r * G.back, 1] : [0, 0, 0, -1], i * 4);
+    R.skin.eyeC = new Float32Array(32); R.skin.eyeD = new Float32Array(32); R.skin.eyeU = new Float32Array(32); R.skin.eyeS = new Float32Array(32); R.skin.eyeP = new Float32Array(8); R.skin.eyeT = new Float32Array(32); R.skin.eyeG = new Float32Array(32); R.skin.eyeM = new Float32Array(72); ey.forEach((e, i) => { R.skin.eyeC.set([...e.c, e.r], i * 4); R.skin.eyeD.set([...e.dir, +e.slit || 0], i * 4); const G = e.G = eyeGeom(e); R.skin.eyeU.set([...(e.up || [0, 1, 0]), G ? G.hole : -1], i * 4); R.skin.eyeS.set(G && G.cut ? [e.c[0] - e.dir[0] * e.r * G.back, e.c[1] - e.dir[1] * e.r * G.back, e.c[2] - e.dir[2] * e.r * G.back, 1] : [0, 0, 0, -1], i * 4);
       if (G && G.cut) { const b = rig.bones[e.bone], hd = [b.tail[0] - b.head[0], b.tail[1] - b.head[1], b.tail[2] - b.head[2]], u = e.up, d = e.dir, rt = [u[1] * d[2] - u[2] * d[1], u[2] * d[0] - u[0] * d[2], u[0] * d[1] - u[1] * d[0]];   // which way along the eye is the nose: the inner corner
-        R.skin.eyeT.set([G.round ? -1 : e.tall ?? .5, Math.tan((e.slant ?? 0) * Math.PI / 180), rt[0] * hd[0] + rt[1] * hd[1] + rt[2] * hd[2] > 0 ? -1 : 1, G.P], i * 4); } }); R.skin.nEye = ey.length;
+        R.skin.eyeP[i] = G.P; R.skin.eyeT.set([G.round ? -1 : e.tall ?? .5, Math.tan((e.slant ?? 0) * Math.PI / 180), rt[0] * hd[0] + rt[1] * hd[1] + rt[2] * hd[2] > 0 ? -1 : 1, G.P], i * 4); } }); R.skin.nEye = ey.length;
     R.skin.eyes = ey.slice(0, 8); R.skin.eyeRGB = lin(sk.eye || ({ fur: '#3b2616', hide: '#3b2616', chitin: '#15100c' })[sk.surface] || '#c8922e');   /* unspecified: dark in mammals and arthropods, amber otherwise */ R.skin.lidRGB = lin(sk.head || sk.base || '#777777'); R.skin.lidRGB2 = lin(sk.pat || sk.base || '#777777'); R.skin.eyeGlowK = (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0;
     { const F = rig.faces && rig.faces[0], Z4 = [0, 0, 0, 0];   // the mouth, for the body shader: static, in rest space
       Object.assign(R.skin, F ? { MthJ: [...F.J, F.L], MthA: [...F.nA, F.xc], MthB: [...F.nB, F.reach], MthF: [...F.fA, F.hw], MthG: [...F.fB, 1], MthP: [F.hwIn, F.fIn, F.paint && F.ear ? F.ear[3] : 0, 0], MthZ: F.Z.slice() } : { MthJ: Z4, MthA: Z4, MthB: Z4, MthF: Z4, MthG: Z4, MthP: Z4, MthZ: [0, 0, 1] });
@@ -752,7 +753,8 @@ CH.createRenderer = function (canvas, opt) {
     const VP = M4.mul(M4.persp(c.fov, W / H, c.dist * .05, c.dist * 12 + cur.rad * 8), M4.look(eye, c.tgt, [0, 1, 0]));
     const sun = norm([.45, .82, .5]), sr = cur.rad * 1.35, sc = [c.tgt[0], Math.max(c.tgt[1], sr * .3), c.tgt[2]];
     const LVP = M4.mul(M4.ortho(-sr, sr, -sr, sr, .1, sr * 6), M4.look(madd(sc, sun, sr * 3), sc, [0, 1, 0]));
-    sk.open = st.face ? 1 - (st.face.blink || 0) : 1; if (sk.eyeS) for (let i = 0; i < sk.nEye; i++) if (sk.eyeS[i * 4 + 3] >= 0) sk.eyeS[i * 4 + 3] = sk.eyes[i].lid ? sk.open : 1;
+    sk.open = st.face ? (1 - (st.face.blink || 0)) * (1 - .6 * (st.face.squint || 0)) : 1; sk.Snarl = (st.face && st.face.snarl) || 0;
+    if (sk.eyeP) for (let i = 0; i < sk.nEye; i++) sk.eyeT[i * 4 + 3] = sk.eyeP[i] * (1 + .6 * ((st.face && st.face.pupil) || 0));   // pupils widen in a threat if (sk.eyeS) for (let i = 0; i < sk.nEye; i++) if (sk.eyeS[i * 4 + 3] >= 0) sk.eyeS[i * 4 + 3] = sk.eyes[i].lid ? sk.open : 1;
     // Eyes that live in the skin are shaded in the head's own frame: where each is looking now, and how the head is turned.
     (sk.eyes || []).forEach((e, i) => { const K = e.G; if (!K || !K.cut) return; const D = (rig.D && rig.D[e.bone]) || [1, 0, 0, 0, 1, 0, 0, 0, 1], h = rig.bones[e.bone].head, H = (rig.Hd && rig.Hd[e.bone]) || h, fe = (st.face && st.face.each && st.face.each[i]) || st.face || {};
       const ya = fe.yaw || 0, cy = Math.cos(ya), sy = Math.sin(ya), k = e.up, d = e.dir, kd = k[0] * d[0] + k[1] * d[1] + k[2] * d[2], x = [k[1] * d[2] - k[2] * d[1], k[2] * d[0] - k[0] * d[2], k[0] * d[1] - k[1] * d[0]];
@@ -814,7 +816,7 @@ CH.createRenderer = function (canvas, opt) {
     if (dbg < 2 && hair && cur.rig.D && cur.rig.faces) { const rig = cur.rig;   // whiskers last, over the fur they grow out of
       gl.useProgram(pHair.p); gl.uniformMatrix4fv(pHair.u.uVP, false, VP); set(pHair, light); gl.uniform3fv(pHair.u.uHC, hair.col); gl.uniform4f(pHair.u.uVw, W, H, st.time || 0, H * .5 / Math.tan(c.fov / 2));
       gl.bindVertexArray(hairVao); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      rig.faces.forEach((F, i) => { const Dh = rig.D[F.hb]; if (!Dh || !hair.ranges[i] || !hair.ranges[i][1]) return; gl.uniformMatrix3fv(pHair.u.uHD, false, Dh); gl.uniform3fv(pHair.u.uHH, rig.Hd[F.hb]); gl.uniform3fv(pHair.u.uHh, rig.bones[F.hb].head);
+      rig.faces.forEach((F, i) => { const Dh = rig.D[F.hb]; if (!Dh || !hair.ranges[i] || !hair.ranges[i][1]) return; const lb = F.lb != null && rig.D[F.lb] ? F.lb : F.hb; gl.uniformMatrix3fv(pHair.u.uHD, false, new Float32Array([...Dh, ...rig.D[lb]])); gl.uniform3fv(pHair.u.uHH, new Float32Array([...rig.Hd[F.hb], ...rig.Hd[lb]])); gl.uniform3fv(pHair.u.uHh, new Float32Array([...rig.bones[F.hb].head, ...rig.bones[lb].head]));
         gl.drawElements(gl.TRIANGLES, hair.ranges[i][1], gl.UNSIGNED_SHORT, hair.ranges[i][0] * 2); });
       gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);
     }

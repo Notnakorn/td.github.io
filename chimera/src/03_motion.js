@@ -100,24 +100,49 @@ CH.makeMotion = function (rig, mo) {
   // Attention comes in fixations: the eyes jump to a new target, the head follows a moment later, and as it arrives the eyes
   // settle back to the middle of their sockets. Blinks come every few seconds and ride along with most large glances.
   const hsh = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  // ── Gestures: things the animal does once, when asked (M.act = { kind, t0 }), laid over whatever else it is doing. A gesture is a
+  // set of channels over time, and nothing in it knows what animal this is: the jaw, a snarl (the upper lip drawn up off the teeth),
+  // a squint, the pupils, the ears, the neck and head, and a shift of the whole body. Any creature with a skull-built face plays them.
+  //   roar  the "defence threat" face (Schaller 1967): mouth wide with its corners pulled back, canines bared, ears flattened, pupils
+  //         large; here with the eyes narrowed and the head pushed forward. A breath in first; the lips move before the jaw and let go after it.
+  //   bite  a rock back, a lunge with the neck reaching out and the mouth opening on the way, the jaw snapping shut at full reach,
+  //         a hold with a tug, and the way back.
+  const seg = (x, a, b) => clamp((x - a) / (b - a), 0, 1), ease = x => x * x * (3 - 2 * x), G0 = () => ({ jaw: 0, snarl: 0, squint: 0, pupil: 0, ears: 0, np: 0, ny: 0, hp: 0, hy: 0, root: [0, 0, 0], busy: 0 });
+  M.gestLen = { roar: 3.6, bite: 1.9 };
+  M.gest = function (t, hI) {
+    const G = G0(), A = M.act; if (!A || !(M.gestLen[A.kind] > 0)) return G; const x = t - A.t0 - (hI || 0) * .12, Lb = rig.length, hh = rig.hipH || Lb * .3; if (x < 0 || x > M.gestLen[A.kind]) return G;
+    if (A.kind === 'roar') {
+      const draw = ease(seg(x, 0, .3)) * (1 - ease(seg(x, .3, .52))), on = ease(seg(x, .3, .58)) * (1 - ease(seg(x, 2.15, 2.85)));
+      G.jaw = on * (.76 + .03 * Math.sin(x * 58)); G.snarl = ease(seg(x, .2, .48)) * (1 - ease(seg(x, 2.4, 3.2)));
+      G.ears = ease(seg(x, .04, .38)) * (1 - ease(seg(x, 2.7, 3.6))); G.squint = .55 * on + .2 * draw; G.pupil = ease(seg(x, .1, .5)) * (1 - ease(seg(x, 2.6, 3.5)));
+      G.np = .05 * draw - .1 * on; G.hp = -.1 * draw + .2 * on + .012 * on * Math.sin(x * 61); G.hy = .016 * on * Math.sin(x * 47);
+      G.root = [Lb * (-.012 * draw + .028 * on), -hh * .03 * on, 0]; G.busy = Math.max(draw, on);
+    } else {
+      const back = ease(seg(x, 0, .2)) * (1 - ease(seg(x, .2, .32))), go = ease(seg(x, .2, .4)) * (1 - ease(seg(x, .95, 1.75))), snap = seg(x, .4, .455), tug = ease(seg(x, .47, .58)) * (1 - ease(seg(x, .8, 1.1)));   /* the tug starts once the teeth have met, not while they are closing */
+      G.jaw = .85 * ease(seg(x, .05, .33)) * (1 - snap) + .03 * tug; G.snarl = .85 * ease(seg(x, .04, .3)) * (1 - ease(seg(x, .5, 1.3)));
+      G.ears = ease(seg(x, 0, .22)) * (1 - ease(seg(x, 1.05, 1.85))); G.squint = .25 * go + .5 * Math.max(tug, snap * (1 - ease(seg(x, .8, 1.1)))); G.pupil = ease(seg(x, 0, .2)) * (1 - ease(seg(x, 1.1, 1.8)));
+      G.np = .09 * back - .3 * go; G.hp = -.06 * back + .17 * go - .09 * tug; G.hy = .07 * tug * Math.sin((x - .47) * 31);
+      G.root = [Lb * (-.03 * back + .075 * go - .016 * tug), -hh * (.03 * back + .06 * go), 0]; G.busy = Math.max(back, go);
+    }
+    return G; };
   // The mouth, 0 closed to 1 at full gape: shut most of the time, a wide yawn every so often, a pant when the animal is working hard,
-  // and whatever the user asks for: a held opening (M.jawSet) or a roar thrown now (M.roarAt).
+  // whatever a gesture asks for, or an opening the user holds (M.jawSet).
   const gapeEnv = (x, up, hold, down) => x < 0 || x > up + hold + down ? 0 : x < up ? sstep(0, up, x) : x < up + hold ? 1 : 1 - sstep(up + hold, up + hold + down, x);
   M.mouth = function (t, hI) {
     if (M.jawSet != null) return clamp(M.jawSet, 0, 1);
-    let j = 0; if (M.roarAt != null) { const x = t - M.roarAt, e = gapeEnv(x, .28, 1.5, .7); j = e * (.93 + .07 * Math.sin(x * 31)); }
-    if (!mo.alive) return j;
+    const G = M.gest(t, hI); let j = G.jaw; if (!mo.alive || G.busy > .02) return j;
     const Y = 11, k = Math.floor(t / Y + (hI || 0) * .37), x = t + (hI || 0) * .37 * Y - k * Y - 2.5 - hsh(k + 4.2) * (Y - 6.5);
     j = Math.max(j, gapeEnv(x, 1.1, .9, 1) * .86);
     if (M.v && rig.hipH && M.v / Math.sqrt(9.81 / (rig.scale || 1) * rig.hipH) > .9) j = Math.max(j, .13 + .05 * Math.sin(t * 9));   // running hard: panting
     return j;
   };
   M.face = function (t, hI) {
-    if (!mo.alive) return { yaw: 0, pitch: 0, blink: 0, head: [0, 0], jaw: M.mouth(t, hI) };
+    const Gs = M.gest(t, hI), expr = { jaw: M.mouth(t, hI), squint: Gs.squint, pupil: Gs.pupil, snarl: Gs.snarl, ears: Gs.ears };
+    if (!mo.alive) return Object.assign({ yaw: 0, pitch: 0, blink: 0, head: [0, 0] }, expr);
     t += (hI || 0) * 1.7; const P = 2.3, n = Math.floor(t / P), u = t - n * P, tg = k => hsh(k) < .3 ? 0 : hsh(k + .5) * 2 - 1, a = tg(n - 1), b = tg(n), pa = hsh(n * 3.1 - 3.1) - .5, pb = hsh(n * 3.1) - .5;
     const sac = sstep(0, .07, u), fol = sstep(.12, .8, u), bl = x => x < 0 || x > .32 ? 0 : x < .07 ? sstep(0, .07, x) : x < .11 ? 1 : 1 - sstep(.11, .32, x);
     const Q = 3.7, m = Math.floor(t / Q); let blink = bl(t - m * Q - hsh(m + 9.3) * (Q - .6)); if (Math.abs(b - a) > .6) blink = Math.max(blink, bl(u + .03));
-    const out = { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08], jaw: M.mouth(t - (hI || 0) * 1.7, hI) };
+    const out = { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08] }; { const q = 1 - .85 * Gs.busy; out.yaw *= q; out.pitch *= q; out.head = [out.head[0] * q, out.head[1] * q]; out.blink *= 1 - Gs.busy; Object.assign(out, expr); }   // an animal that is roaring or biting is not glancing about
     if (turrets) { // Turret eyes move one at a time, each scanning its own side in quick jumps through a huge arc while the head stays
       // still. Every so often both swing forward and lock on to the same point, as a chameleon does before it shoots its tongue.
       const C = 11, cu = (t % C) / C, conv = sstep(.6, .64, cu) * (1 - sstep(.84, .88, cu)); out.head = [out.head[0] * .25, out.head[1] * .25];
@@ -126,7 +151,7 @@ CH.makeMotion = function (rig, mo) {
     return out;
   };
   const turrets = rig.eyes.some(e => e.kind === 'turret');
-  const look = (t, hI) => { if (!mo.alive) return [0, 0]; const f = M.face(t, hI).head; return [.05 * Math.sin(t * .63 + hI * 2.1) + .025 * Math.sin(t * 1.7 + hI) + f[0], .03 * Math.sin(t * .9 + hI * 1.3) + f[1]]; };
+  const look = (t, hI, head) => { const G = M.gest(t, hI), gy = G.ny + (head ? G.hy : 0), gp = G.np + (head ? G.hp : 0); if (!mo.alive) return [gy, gp]; const f = M.face(t, hI).head, q = 1 - .85 * G.busy; return [(.05 * Math.sin(t * .63 + hI * 2.1) + .025 * Math.sin(t * 1.7 + hI)) * q + f[0] + gy, .03 * Math.sin(t * .9 + hI * 1.3) * q + f[1] + gp]; };
   const stSig = (st, ph) => {
     let bob = 0, sway = 0, yaw = 0, roll = 0, fx = 0; const n = st.legs.length;
     for (const li of st.legs) { const l = limbs[li], s = legState(frac(ph + l.off), M.beta), pl = s.stance ? Math.sin(Math.PI * s.u) ** 2 : 0; bob += pl; sway += l.side * pl; yaw += l.side * s.fx * 2; roll += l.side * (s.stance ? 0 : Math.sin(Math.PI * s.u)); fx += s.fx; }
@@ -150,7 +175,7 @@ CH.makeMotion = function (rig, mo) {
         (multi ? M.bobA * (S(xb, 'bob') - S(xa, 'bob')) / dx : 0) + flexS * (1 - 2 * u) - lean, M.rollA * S(xm, 'roll') * (single ? 1 - 1.6 * c : 1)];
       },
       (j, u, e) => [e[0] * .45, e[1] * .3 - lean * .5, e[2] * .3],
-      (u, hI, e) => nF(u, hI, e, t), (hI, e) => { const lk = look(t, hI); return [e[0] * (1 - mo.stab) + lk[0], e[1] * (1 - mo.stab) + lk[1] + nod * (1 - mo.stab), e[2] * (1 - mo.stab)]; },
+      (u, hI, e) => nF(u, hI, e, t), (hI, e) => { const lk = look(t, hI, 1); return [e[0] * (1 - mo.stab) + lk[0], e[1] * (1 - mo.stab) + lk[1] + nod * (1 - mo.stab), e[2] * (1 - mo.stab)]; },
       (i, u, e) => { const s = stSig(stations[0], ph - tailLag * u); return [M.yawA * s.yaw * (1 + whip * u) + (mo.alive ? .1 * u * Math.sin(t * 1.3) : 0), e[1] * (1 - u) - mo.tail * M.bobA / h * s.bob * u * 2.2, 0]; });
   }
   function spineStill(ph, t, kind) {
@@ -160,7 +185,7 @@ CH.makeMotion = function (rig, mo) {
       (j, u, c) => tw ? [.42 * Math.sin(TAU * (ph + c * .8)), .18 * Math.sin(TAU * (ph * 2 + c)), 2.1 * c * s1] : [0, postP + (M.mode === 'fly' ? .05 * c1 : 0), 0],
       (j, u, e) => tw ? [e[0] + .5 * c1, e[1] * .5, e[2] + .6 * s1] : [0, e[1] * .3, 0],
       (u, hI, e) => { const lk = look(t, hI); return tw ? [e[0] + 1.25 * u * c1, e[1] * (1 - u) + .25 * u * s1, e[2] * (1 - u) + 1.5 * u * c1] : [lk[0] * u, e[1] * (1 - u) + lk[1] * u + (M.mode === 'fly' ? -(body.neckFly ?? .0) * u : 0), 0]; },
-      (hI, e) => { const lk = look(t, hI); return tw ? [1.25 * c1, .25 * s1, 1.5 * c1] : [lk[0], lk[1], 0]; },
+      (hI, e) => { const lk = look(t, hI, 1); return tw ? [1.25 * c1, .25 * s1, 1.5 * c1] : [lk[0], lk[1], 0]; },
       (i, u, e) => tw ? [1.2 * u * Math.sin(TAU * (ph * 2 - u)), e[1] * (1 - u) + .7 * u * Math.sin(TAU * (ph - u * .5)), 0] : [(mo.alive ? .22 : 0) * u * Math.sin(t * 1.4 - u * 2) * mo.tail, e[1] * (1 - u) + (M.mode === 'fly' ? .08 * u * Math.sin(TAU * ph + 1) : 0), 0]);
   }
   // axial chain nose → tail, used by swimmers and slitherers
@@ -187,7 +212,7 @@ CH.makeMotion = function (rig, mo) {
     if (slFrom > 0) { // upright front (naga): pose it rigidly, damped, then trail the tail behind the pelvis
       const r = TB[0], x0 = rest(r)[0], zz = z(x0, 0) * .5, yw = -Math.atan(A * .5 * k * Math.cos(k * x0 + TAU * ph)) * .5;
       const nF = neckF(.9, 0, 0, 0);
-      fk([0, 0, zz], (j, u, c) => [yw * (1 - c * 1.2), .03 * Math.sin(TAU * ph * 2), 0], (j, u, e) => [e[0] * .2, e[1], 0], (u, hI, e) => nF(u, hI, e, t), (hI) => { const lk = look(t, hI); return [lk[0], lk[1], 0]; }, () => [0, 0, 0]);
+      fk([0, 0, zz], (j, u, c) => [yw * (1 - c * 1.2), .03 * Math.sin(TAU * ph * 2), 0], (j, u, e) => [e[0] * .2, e[1], 0], (u, hI, e) => nF(u, hI, e, t), (hI) => { const lk = look(t, hI, 1); return [lk[0], lk[1], 0]; }, () => [0, 0, 0]);
       lead = Hd[r].slice();
     } else { const nose = bones[trail[0].b].tail; lead = [nose[0], nose[1], 0]; lead[2] = z(lead[0], 0); }
     let x = lead[0], y = lead[1], zc = slFrom > 0 ? lead[2] : z(x, 0), acc = 0; const off = slFrom > 0 ? lead[2] - z(x, 0) * 0 : 0;
@@ -298,8 +323,9 @@ CH.makeMotion = function (rig, mo) {
   M.pose = function (ph, t) {
     t = t || 0; const md = M.mode;
     { // a strike is thrown by the whole body: it rocks back, lunges and dips as the arms go out, then recovers
-      const sa = M.striker; M.rootAdd = null;
+      const sa = M.striker; M.rootAdd = null; M._gRoot = M.gest(t, 0).root;
       if (sa && md !== 'contort') { const T = sa.spec.every || 5, tau = ((t % T) + T) % T, k = (tau < .12 ? sstep(0, .12, tau) : tau < .32 ? 1 : 1 - sstep(.32, 1.1, tau)) - .35 * sstep(T - .6, T - .12, tau) * (1 - sstep(T - .12, T, tau)); M.rootAdd = [k * rig.length * .05, -Math.max(0, k) * h * .05, 0]; } }
+      { const g = M._gRoot; if (g && (g[0] || g[1] || g[2])) M.rootAdd = M.rootAdd ? add(M.rootAdd, g) : g.slice(); }
     if (md === 'gait') spineGait(ph, t); else if (md === 'swim') spineSwim(ph, t); else if (md === 'slither') spineSlither(ph, t);
     else if (md === 'jet') { const s = Math.sin(TAU * ph); fk([rig.length * .035 * s, mo.alive ? .03 * Math.sin(t * .7) : 0, 0], () => [0, .03 * s, 0], () => [0, 0, 0], () => [0, 0, 0], () => [0, 0, 0], (i, u) => [0, .06 * u * s, 0]); }
     else spineStill(ph, t, md);
@@ -308,7 +334,10 @@ CH.makeMotion = function (rig, mo) {
       else if (l.kind === 'arm') poseArm(l, ph, t); else if (l.kind === 'wing') poseWing(l, ph, t);
       else if (l.kind === 'tentacle') poseTent(l, ph, t); else poseSimple(l, ph, t);
     }
-    for (const F of rig.faces || []) { const g = M.mouth(t, F.hI) * F.gape; D[F.jb] = m3mul(D[F.hb], m3axis(F.Z, F.open - g)); attach(F.jb); }   // rest is open by F.open; shut is a turn the other way
+    for (const F of rig.faces || []) { const G = M.gest(t, F.hI), g = M.mouth(t, F.hI) * F.gape; D[F.jb] = m3mul(D[F.hb], m3axis(F.Z, F.open - g)); attach(F.jb);   // rest is open by F.open; shut is a turn the other way
+      if (F.lb != null) { D[F.lb] = m3mul(D[F.hb], m3axis(F.Z, G.snarl * .1)); attach(F.lb); Hd[F.lb] = add(Hd[F.lb], m3v(D[F.hb], add(mul(F.Y, G.snarl * F.L * .05), mul(F.X, -G.snarl * F.L * .02)))); }   // the upper lip slides up and back
+      for (const e of F.ears || []) { const fl = mo.alive ? .25 * Math.pow(Math.max(0, Math.sin(t * .9 + e.sd * 1.9 + F.hI * 2.3)), 24) : 0;   // a flick now and then
+        D[e.b] = m3mul(D[F.hb], m3mul(m3axis(F.Z, .95 * G.ears + fl), m3axis(F.X, e.sd * .4 * G.ears))); attach(e.b); } }
     // living radii: breath and working muscle, applied to the field itself
     const lv = rig.live || (rig.live = new Float32Array(rig.nP).fill(1)), meta = rig.meta;
     const coupled = md === 'gait' && G.bob < 0 && stations.length > 1, bt = coupled ? Math.sin(TAU * ph) : Math.sin(TAU * t / (rig.breathT || 3)) * (mo.alive ? 1 : 0);
@@ -381,4 +410,38 @@ CH.posedBounds = function (rig, M) {
   const keep = M.mo.alive; M.mo.alive = 0; const bo = new Float32Array(rig.bones.length * 12), pp = new Float32Array(rig.nP * PS), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (let i = 0; i < 6; i++) { M.pose(i / 6, 0); CH.packPose(rig, bo, pp); for (let p = 0; p < rig.nP; p++) { const o = p * PS, n = pp[o + 15] > .5 ? 3 : 2; for (let c = 0; c < n; c++) { const r = c === 2 ? pp[o + 11] : pp[o + c * 4 + 3] * (n === 2 ? Math.max(1, pp[o + 11]) : 1); for (let a = 0; a < 3; a++) { const v = pp[o + c * 4 + a]; if (v - r < lo[a]) lo[a] = v - r; if (v + r > hi[a]) hi[a] = v + r; } } } }
   M.mo.alive = keep; M.pose(0, 0); return { lo, hi };
+};
+
+// ── Do the gestures do what is expected of them, and in the expected order? Measured from the bones over time, and judged against
+// the animal's own head length, so a house cat and a tiger are held to the same standard. Returns the rows for each gesture.
+CH.gestCheck = function (rig, M) {
+  const F = rig.faces && rig.faces[0]; if (!F || !M.gest) return null;
+  const keepA = M.act, keepL = M.mo.alive, keepJ = M.jawSet; M.mo.alive = 0; M.jawSet = null; M.act = null;
+  const sc = rig.scale || 1, hi = rig.headInfo[0], HL = F.L * sc * 100, cm = v => v * sc * 100, hl = f => (f * HL).toFixed(1) + ' cm', d3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], s3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const ang = (a, b) => Math.acos(clamp(d3(a, b) / Math.sqrt(d3(a, a) * d3(b, b)), -1, 1)) * 57.2958, posed = (b, p) => { const r = m3v(rig.D[b], s3(p, rig.bones[b].head)), H = rig.Hd[b]; return [H[0] + r[0], H[1] + r[1], H[2] + r[2]]; };
+  const sample = t => { M.pose(0, t); const Dh = rig.D[F.hb], f = M.face(t, 0), e = F.ears && F.ears[0], up0 = e && s3(rig.bones[e.b].tail, rig.bones[e.b].head), lp = F.lb != null ? s3(rig.Hd[F.lb], posed(F.hb, rig.bones[F.lb].head)) : [0, 0, 0];
+    return { t, gape: ang(m3v(Dh, F.nA), m3v(rig.D[F.jb], F.nB)), nose: posed(F.hb, hi.tip), lip: cm(Math.hypot(lp[0], lp[1], lp[2])), ear: e ? ang(m3v(rig.D[e.b], up0), m3v(Dh, up0)) : 0, squint: f.squint || 0, pupil: f.pupil || 0, pitch: Math.asin(clamp(m3v(Dh, F.X)[1], -1, 1)) * 57.2958, root: rig.Hd[rig.spine.torso[0]].slice() }; };
+  const rest = sample(-1), run = kind => { M.act = { kind, t0: 0 }; const S = []; for (let t = 0; t <= M.gestLen[kind] + .2; t += 1 / 120) S.push(sample(t)); M.act = null; return S; };
+  const out = { roar: [], bite: [], bad: 0 }, first = (S, f) => { const s = S.find(f); return s ? s.t : 9; }, max = (S, k) => S.reduce((a, s) => s[k] > a[k] ? s : a);
+  { const rows = out.roar, chk = (what, val, ok, exp) => { rows.push({ what, val, ok: !!ok, exp }); if (!ok) out.bad++; };
+    const S = run('roar'), pk = max(S, 'gape'), mL = max(S, 'lip').lip, mE = max(S, 'ear').ear, tOpen = first(S, s => s.gape > .9 * pk.gape), tLip = first(S, s => s.lip > .5 * mL), tJaw = first(S, s => s.gape > .5 * pk.gape), tEar = first(S, s => s.ear > .5 * mE);
+    const held = S.filter(s => s.gape > .8 * pk.gape).length / 120, fwd = cm(Math.max(...S.map(s => s.nose[0])) - rest.nose[0]), end = S[S.length - 1], sq = max(S, 'squint').squint * .6, pu = max(S, 'pupil').pupil * .6;
+    chk('mouth opens to', pk.gape.toFixed(0) + ' deg', pk.gape > 38 && pk.gape < 58, '38 to 58 deg (wide, short of full gape)'); chk('and holds above 80% of that for', held.toFixed(2) + ' s', held > 1.2, 'more than 1.2 s');
+    chk('upper lip lifts off the canines by', mL.toFixed(1) + ' cm', mL > .026 * HL, 'more than ' + hl(.026)); chk('lips start before the jaw (half-way times)', tLip.toFixed(2) + ' / ' + tJaw.toFixed(2) + ' s', tLip <= tJaw, 'lip first');
+    chk('ears flatten by', mE.toFixed(0) + ' deg', mE > 35, 'more than 35 deg'); chk('ears go back before the mouth is open', tEar.toFixed(2) + ' / ' + tOpen.toFixed(2) + ' s', tEar < tOpen, 'ears first');
+    chk('eyes narrow by', (sq * 100).toFixed(0) + '%', sq > .25, 'more than 25% of the opening'); chk('pupils widen by', (pu * 100).toFixed(0) + '%', pu > .3, 'more than 30%');
+    chk('nose pushes forward by', fwd.toFixed(0) + ' cm', fwd > .1 * HL, 'more than ' + hl(.1)); chk('head lifts during the roar by', (pk.pitch - rest.pitch).toFixed(0) + ' deg', pk.pitch - rest.pitch > 3, 'more than 3 deg');
+    chk('everything is back at the end (gape, lip, ear)', end.gape.toFixed(1) + ' / ' + end.lip.toFixed(1) + ' / ' + end.ear.toFixed(1), end.gape < 1 && end.lip < .1 && end.ear < 1, 'all near zero');
+    out.roarSum = 'opens ' + pk.gape.toFixed(0) + '\u00b0 for ' + held.toFixed(1) + ' s; lip up ' + mL.toFixed(1) + ' cm; ears back ' + mE.toFixed(0) + '\u00b0'; }
+  { const rows = out.bite, chk = (what, val, ok, exp) => { rows.push({ what, val, ok: !!ok, exp }); if (!ok) out.bad++; };
+    const S = run('bite'), far = S.reduce((a, s) => s.nose[0] > a.nose[0] ? s : a), reach = cm(far.nose[0] - rest.nose[0]), back = cm(rest.nose[0] - Math.min(...S.filter(s => s.t < far.t).map(s => s.nose[0]), rest.nose[0])), pk = max(S, 'gape');
+    const tShut = first(S, s => s.t > pk.t && s.gape < 5), wide = [...S].reverse().find(s => s.t < tShut && s.gape > .9 * pk.gape), tWide = wide ? wide.t : 0, drop = cm(rest.nose[1] - Math.min(...S.map(s => s.nose[1]))), body = cm(Math.max(...S.map(s => s.root[0])) - rest.root[0]), end = S[S.length - 1];
+    const atSnap = S.find(s => s.t >= tShut) || end, rSnap = cm(atSnap.nose[0] - rest.nose[0]);
+    chk('rocks back first by', back.toFixed(0) + ' cm', back > .04 * HL, 'more than ' + hl(.04)); chk('then the nose travels forward by', reach.toFixed(0) + ' cm', reach > .42 * HL, 'more than ' + hl(.42) + ' (0.42 head lengths)');
+    chk('of which the body itself moves', body.toFixed(0) + ' cm', body > .2 * HL, 'more than ' + hl(.2)); chk('mouth opens on the way in to', pk.gape.toFixed(0) + ' deg', pk.gape > 40, 'more than 40 deg');
+    chk('mouth is widest before full reach', pk.t.toFixed(2) + ' / ' + far.t.toFixed(2) + ' s', pk.t <= far.t + .02, 'open first'); chk('jaw snaps from wide to shut in', ((tShut - tWide) * 1000).toFixed(0) + ' ms', tShut - tWide < .12, 'under 120 ms');
+    chk('and shuts at full reach (reach at the snap)', rSnap.toFixed(0) + ' cm', rSnap > .85 * reach, 'within 15% of the furthest point'); chk('the head comes down with the bite by', drop.toFixed(0) + ' cm', drop > .13 * HL, 'more than ' + hl(.13));
+    chk('everything is back at the end (gape, nose, ear)', end.gape.toFixed(1) + ' / ' + cm(Math.abs(end.nose[0] - rest.nose[0])).toFixed(1) + ' / ' + end.ear.toFixed(1), end.gape < 1 && cm(Math.abs(end.nose[0] - rest.nose[0])) < 1 && end.ear < 1, 'all near zero');
+    out.biteSum = 'reaches ' + reach.toFixed(0) + ' cm; jaw shuts in ' + ((tShut - tWide) * 1000).toFixed(0) + ' ms at full reach'; }
+  M.act = keepA; M.mo.alive = keepL; M.jawSet = keepJ; M.pose(0, 0); return out;
 };

@@ -24,24 +24,29 @@ CH.exportGLB = function (rig, geo, M, colors, name) {
   for (let i = 0; i < nb; i++) { const b = B[i], p = b.parent >= 0 ? B[b.parent].head : [0, 0, 0]; nodes.push({ name: b.name, translation: [(b.head[0] - p[0]) * sc, (b.head[1] - p[1]) * sc, (b.head[2] - p[2]) * sc] }); }
   for (let i = 0; i < nb; i++) { const p = B[i].parent; (p >= 0 ? (nodes[p + 1].children || (nodes[p + 1].children = [])) : nodes[0].children).push(i + 1); }
   nodes.push({ name: 'skin', mesh: 0, skin: 0 });
-  // one gait cycle, sampled from the same phase function the viewer uses
-  const keep = M.mo.alive; M.mo.alive = 0; const times = new Float32Array(F + 1), rot = [], tr = [];
-  for (let i = 0; i < nb; i++) { rot.push(new Float32Array((F + 1) * 4)); tr.push(new Float32Array((F + 1) * 3)); }
-  for (let f = 0; f <= F; f++) {
-    times[f] = M.T * f / F; M.pose(f / F % 1, 0);
-    for (let i = 0; i < nb; i++) {
-      const p = B[i].parent, d = rig.D[i], h = rig.Hd[i];
-      const lr = p >= 0 ? m3mul(m3t(rig.D[p]), d) : d, lt = p >= 0 ? m3v(m3t(rig.D[p]), sub(h, rig.Hd[p])) : h, q = quatOf(lr);
-      if (f) { const o = (f - 1) * 4, r = rot[i]; if (r[o] * q[0] + r[o + 1] * q[1] + r[o + 2] * q[2] + r[o + 3] * q[3] < 0) { q[0] = -q[0]; q[1] = -q[1]; q[2] = -q[2]; q[3] = -q[3]; } }
-      rot[i].set(q, f * 4); tr[i].set([lt[0] * sc, lt[1] * sc, lt[2] * sc], f * 3);
+  // The clips, sampled from the same functions the viewer uses: one gait cycle, and for an animal with a skull-built face each of its
+  // gestures (roar, bite). What a gesture does to the eyes is paint, so it is not in the file; the jaw, lips, ears, neck and body are.
+  const keep = M.mo.alive, keepAct = M.act; M.mo.alive = 0; M.act = null;
+  const clip = (cname, dur, n, poseAt) => { const times = new Float32Array(n + 1), rot = [], tr = [];
+    for (let i = 0; i < nb; i++) { rot.push(new Float32Array((n + 1) * 4)); tr.push(new Float32Array((n + 1) * 3)); }
+    for (let f = 0; f <= n; f++) {
+      times[f] = dur * f / n; poseAt(f / n);
+      for (let i = 0; i < nb; i++) {
+        const p = B[i].parent, d = rig.D[i], h = rig.Hd[i];
+        const lr = p >= 0 ? m3mul(m3t(rig.D[p]), d) : d, lt = p >= 0 ? m3v(m3t(rig.D[p]), sub(h, rig.Hd[p])) : h, q = quatOf(lr);
+        if (f) { const o = (f - 1) * 4, r = rot[i]; if (r[o] * q[0] + r[o + 1] * q[1] + r[o + 2] * q[2] + r[o + 3] * q[3] < 0) { q[0] = -q[0]; q[1] = -q[1]; q[2] = -q[2]; q[3] = -q[3]; } }
+        rot[i].set(q, f * 4); tr[i].set([lt[0] * sc, lt[1] * sc, lt[2] * sc], f * 3);
+      }
     }
-  }
-  M.mo.alive = keep; M.pose(0, 0);
-  const aT = A(times, 5126, 'SCALAR', F + 1, { min: [0], max: [times[F]] }), samplers = [], channels = [];
-  for (let i = 0; i < nb; i++) { samplers.push({ input: aT, output: A(rot[i], 5126, 'VEC4', F + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'rotation' } }); samplers.push({ input: aT, output: A(tr[i], 5126, 'VEC3', F + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'translation' } }); }
+    const aT = A(times, 5126, 'SCALAR', n + 1, { min: [0], max: [times[n]] }), samplers = [], channels = [];
+    for (let i = 0; i < nb; i++) { samplers.push({ input: aT, output: A(rot[i], 5126, 'VEC4', n + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'rotation' } }); samplers.push({ input: aT, output: A(tr[i], 5126, 'VEC3', n + 1), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: i + 1, path: 'translation' } }); }
+    return { name: cname, samplers, channels }; };
+  const animations = [clip(M.name, M.T, F, u => M.pose(u % 1, 0))];
+  if (rig.faces && rig.faces.length && M.gestLen) for (const k of Object.keys(M.gestLen)) { const L = M.gestLen[k]; M.act = { kind: k, t0: 0 }; animations.push(clip(k, L, Math.round(L * 30), u => M.pose(0, u * L))); M.act = null; }
+  M.mo.alive = keep; M.act = keepAct; M.pose(0, 0);
   const attr = { POSITION: aPos, NORMAL: aNrm, JOINTS_0: aJnt, WEIGHTS_0: aWgt }; if (aCol >= 0) attr.COLOR_0 = aCol;
   const gltf = { asset: { version: '2.0', generator: 'Chimera creature engine' }, scene: 0, scenes: [{ nodes: [0, nb + 1] }], nodes, meshes: [{ name: 'skin', primitives: [{ attributes: attr, indices: aIdx, material: 0 }] }], materials: [{ name: 'skin', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: .7 } }],
-    skins: [{ joints: B.map((_, i) => i + 1), inverseBindMatrices: aIbm, skeleton: 1 }], animations: [{ name: M.name, samplers, channels }], accessors: acc, bufferViews: views, buffers: [{ byteLength: off }] };
+    skins: [{ joints: B.map((_, i) => i + 1), inverseBindMatrices: aIbm, skeleton: 1 }], animations, accessors: acc, bufferViews: views, buffers: [{ byteLength: off }] };
   let js = new TextEncoder().encode(JSON.stringify(gltf)); const jp = (4 - js.length % 4) % 4; if (jp) { const t = new Uint8Array(js.length + jp).fill(32); t.set(js); js = t; }
   const out = new Uint8Array(12 + 8 + js.length + 8 + off), dv = new DataView(out.buffer);
   dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true); dv.setUint32(12, js.length, true); dv.setUint32(16, 0x4E4F534A, true); out.set(js, 20);

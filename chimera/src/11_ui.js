@@ -62,6 +62,8 @@ CH.startApp = function (saved) {
     try { const C = S.lab && R.coherence && R.coherence({ phase: S.phase, time: S.time, face: S.M.face ? S.M.face(S.time, 0) : null, redraw: 1 });
       if (C && C.zones.length > 1) { const z = C.zones.slice().reverse(), cmf = v => (v * 100).toFixed(v < .1 ? 1 : 0), sp = z.filter(q => q.spacing).map(q => cmf(q.spacing)).join(' > '), fur = z.map(q => cmf(q.fur)).join(' > ');
         S.lab.rows.push({ k: 'coat, trunk to face', note: C.problems[0] || (C.notes[0] ? 'by design: ' + C.notes[0] : 'marks, ground colour and fur change by steps'), v: (sp ? 'marks every ' + sp + ' cm' : 'no marks to compare') + (S.g.skin.furLen > 0 ? '; fur ' + fur + ' cm' : ''), exp: 'steps, not jumps', ok: C.problems.length ? 'warn' : 'ok' }); } } catch (e) { console.error(e); }
+    // and the gestures of an animal with a face: do a roar and a bite happen in the right order, at the right size?
+    try { const G = S.lab && CH.gestCheck && CH.gestCheck(S.rig, S.M); if (G) for (const k of ['roar', 'bite']) { const off = G[k].filter(r => !r.ok); S.lab.rows.push({ k, note: off.length ? off[0].what + ' ' + off[0].val + ', expected ' + off[0].exp : G[k].length + ' timing and size checks pass', v: G[k + 'Sum'], exp: k === 'roar' ? 'lips and ears lead, wide, held' : 'back, lunge, snap at full reach', ok: off.length ? 'warn' : 'ok' }); } } catch (e) { console.error(e); }
     paintLab(); }
 
   // ── summon from words
@@ -169,7 +171,8 @@ CH.startApp = function (saved) {
   for (const k of ['base', 'belly', 'pat', 'eye', 'keratin', 'glowC']) $('#c-' + k).oninput = e => setSkin(k, e.target.value);
   $('#m-gait').onchange = e => { S.spec.motion = S.spec.motion || {}; S.spec.motion.gait = e.target.value; apply(); };
   $('#mouth-row').append(slider('m-jaw', 'Hold mouth open', 0, 1, .01, v => { S.jawSet = v > .01 ? v : null; })); $('#m-jaw').value = 0;
-  $('#roar').onclick = () => { S.jawSet = null; $('#m-jaw').value = 0; $('#m-jaw').nextElementSibling.textContent = ''; S.roarAt = S.time; if (!S.playing) $('#play').click(); };
+  const act = kind => () => { S.jawSet = null; $('#m-jaw').value = 0; $('#m-jaw').nextElementSibling.textContent = ''; S.act = { kind, t0: S.time + .05 }; if (!S.playing) $('#play').click(); };
+  $('#roar').onclick = act('roar'); $('#bite').onclick = act('bite');
   $('#torture').onclick = () => { S.spec.motion = Object.assign({}, S.spec.motion, { gait: S.M.name === 'contort' ? 'auto' : 'contort' }); apply(); };
   $$('#steppers button').forEach(b => b.onclick = () => { const k = b.dataset.k, d = +b.dataset.d; S.spec.add = S.spec.add || {}; if (k === 'legs') { const n = S.rig.limbs.filter(l => l.kind === 'leg').length; S.spec.add.legs = clamp((Math.round(n / 2) + d) * 2, 2, 44); } else S.spec.add.heads = clamp((S.g.body.heads || 1) + d, 1, 5); later(150); });
   $$('#toggles button').forEach(b => b.onclick = () => { const k = b.dataset.k, a = S.spec.add = S.spec.add || {}, on = b.getAttribute('aria-pressed') === 'true';
@@ -233,7 +236,7 @@ CH.startApp = function (saved) {
     const dt = Math.min(typed ? .13 : .05, (now - last) / 1000); last = now; if (!S.rig || !S.M || document.hidden || S.lost) return;
     const M = S.M, auto = Math.min(1, 2.2 * M.T), ts = (S.speed || auto) * (S.playing ? 1 : 0);
     S.phase = frac(S.phase + dt * ts / M.T); S.time += dt * (S.playing ? Math.max(ts, .35) : 0);
-    M.jawSet = S.jawSet; M.roarAt = S.roarAt;   // the mouth is the user's to hold open or to throw a roar with
+    M.jawSet = S.jawSet; M.act = S.act;   // the mouth is the user's to hold open; a roar or a bite is thrown with S.act
     M.pose(S.phase, S.time);
     R.off[0] += M.dir[0] * M.v * dt * ts; R.off[1] += M.dir[2] * M.v * dt * ts;
     const legs = S.rig.limbs; let li = 0;
