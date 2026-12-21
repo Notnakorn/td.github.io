@@ -447,7 +447,7 @@ const BODY_S = vO({
   upper: vO({ len: vN(.1, 3), segs: vN(1, 6, 1), pitch: vN(0, 90), r: vA(.03, 1, 2, 6), asp: vNA(.25, 2, 2, 6), fur: vN(0, 3) }),
   neck: vO({ len: vN(.02, 3), segs: vN(1, 8, 1), pitch: vN(-30, 90), pitch0: vN(-30, 90), curve: vN(-30, 30), r: vA(.02, .6, 2, 4), asp: vNA(.4, 2, 2, 4), fur: vN(0, 3), mane: vN(0, 5) }),
   head: vO({ len: vN(.02, 1.2), r: vN(.02, .8), asp: vN(.4, 1.6), pitch: vN(-80, 30), taper: vN(.5, 1.2), jaw: vB, fur: vN(0, 3), none: vB,
-    eye: vO({ r: vN(.005, .25), fwd: vN(0, 1.1), up: vN(-.5, 1), side: vN(0, 1.1), look: vN(-1, 3), slit: vN(0, 1, 1), compound: vB }),
+    eye: vO({ r: vN(.005, .25), fwd: vN(0, 1.1), up: vN(-.5, 1), side: vN(0, 1.1), look: vN(-1, 3), slit: vN(0, 1, 1), compound: vB, kind: vE('lidded', 'lidless', 'simple', 'compound', 'turret'), pupil: vE('round', 'slit', 'bar'), rows: vL(vA(-1, 1.4, 4, 4), 6) }),
     snout: vO({ len: vN(.02, 1.2), r0: vN(.02, .5), r1: vN(.01, .4), drop: vN(-.3, .8), asp: vN(.3, 1.6), beak: vB, hook: vN(0, .3), gape: vN(0, .8), mouth: vN(.2, 1.5), nostril: vB }),
     ear: vO({ type: vE('point', 'round', 'flap'), len: vN(.02, .8), w: vN(.02, .6), out: vN(0, 1.2), at: vN(0, 1), th: vN(.005, .06) }),
     horn: vO({ n: vN(1, 4, 1), len: vN(.03, 1.2), r: vN(.008, .08), at: vN(0, 1), out: vN(0, 1), back: vN(-.5, 1.5), curl: vN(-90, 90) }),
@@ -456,7 +456,7 @@ const BODY_S = vO({
   tail: vO({ len: vN(.05, 4), segs: vN(1, 14, 1), pitch: vN(-90, 90), curl: vN(-220, 220), up: vN(-.5, .5), r: vA(.008, .8, 2, 4), asp: vNA(.1, 2, 2, 4), fur: vN(0, 3.5), tuft: vN(0, 3), k: vN(.3, 1.5), club: vN(.03, .5), sting: vN(.05, .8),
     fin: vO({ type: vE('h', 'v'), len: vN(.05, .6), span: vN(.05, .8), notch: vN(0, .8), low: vN(0, 1) }) }),
   dorsal: vL(vO({ type: vE('spines', 'fin', 'sail', 'shell', 'hump'), flat: vB, pair: vB, even: vB, back: vN(-1, 1.5), out: vN(0, 1.5), r: vN(.01, .6), asp: vN(.3, 2), region: vE('torso', 'tail', 'neck'), from: vN(0, 1), to: vN(0, 1), at: vN(0, 1), h: vN(.02, 2.5), len: vN(.05, .8), n: vN(1, 16, 1), sweep: vN(0, 1), w: vN(.3, 1.6) }), 6),
-  eyes: vL(vO({ at: vN(0, 1), r: vN(.01, .2), side: vN(0, 1), up: vN(-1, 1.1), look: vN(-1, 1), slit: vN(0, 1, 1), compound: vB }), 8),
+  eyes: vL(vO({ at: vN(0, 1), r: vN(.01, .2), side: vN(0, 1), up: vN(-1, 1.1), look: vN(-1, 1), slit: vN(0, 1, 1), compound: vB, kind: vE('lidded', 'lidless', 'simple', 'compound', 'turret'), pupil: vE('round', 'slit', 'bar') }), 8),
 });
 const SKIN_S = vO({ surface: vE('fur', 'hide', 'scales', 'feathers', 'chitin', 'slick', 'stone'), pattern: vE('none', 'stripes', 'spots', 'rosettes', 'patches', 'bands', 'speckle', 'marble', 'dapple', 'blotch', 'diamonds'),
   base: vHex, belly: vHex, pat: vHex, pat2: vHex, eye: vHex, keratin: vHex, glowC: vHex, head: vHex, tailC: vHex, bare: vHex,

@@ -1,7 +1,29 @@
 // ───────────────────────── designed creatures ─────────────────────────
 // Creatures written in the designer grammar: the same JSON that Ask Claude returns. Each stands on its own;
 // nothing is inherited from a built-in animal. Adding one here adds it to the bestiary and to the prompt reader.
+BASES.crab.body.eyes.forEach(e => { e.kind = 'compound'; });                 // stalked faceted eyes, not a spider's beads
+BASES.octopus.body.eyes.forEach(e => { e.pupil = 'bar'; });                   // the famous horizontal slot
+BASES.orca.body.head.eye.kind = 'lidded';                                     // a mammal: it has lids, though it lives among fish
 const DESIGNS = CH.DESIGNS = {
+  chameleon: {
+    name: 'chameleon', latin: ['Chamaeleo', 'calyptratus'], like: 'lizard',
+    notes: 'Tall narrow body, casqued head, coiled grasping tail and slow rocking walk; each eye sits in a scaly turret with a pinhole and swivels on its own.',
+    body: {
+      scale: .12,
+      torso: { len: 1, segs: 4, r: [.15, .23, .19], asp: [1.45, 1.6, 1.4], pitch: 3, breath: .35 },
+      neck: { len: .1, segs: 1, pitch: 8, r: [.15, .14], asp: 1.3 },
+      head: { len: .4, r: .15, asp: 1.2, pitch: -6, jaw: true, snout: { len: .2, r0: .13, r1: .07, drop: .1, asp: .9, mouth: 1.1 }, crest: { from: 0, to: .7, h: .2 },
+        eye: { kind: 'turret', r: .07, fwd: .5, up: .2, side: .95, look: .12 } },
+      tail: { len: 1.25, segs: 12, r: [.1, .018], asp: 1.15, pitch: 14, curl: -150 },
+      dorsal: [{ type: 'spines', region: 'torso', from: .04, to: .96, n: 14, h: .03 }],
+      limbs: [
+        { kind: 'leg', at: .86, segs: [.3, .3, .1, .08], r: [.05, .04, .034, .034, .03], stance: 'sprawl', sprawl: .5, yaw: 68, foot: 'pad', hipW: .7, drop: .35, ext: .82 },
+        { kind: 'leg', at: .12, segs: [.3, .3, .1, .08], r: [.05, .04, .034, .034, .03], stance: 'sprawl', sprawl: .5, yaw: 112, foot: 'pad', hipW: .7, drop: .35, ext: .82 },
+      ],
+    },
+    skin: { surface: 'scales', pattern: 'bands', base: '#5fae3a', belly: '#b9d65c', pat: '#2c7a55', eye: '#d0a030', keratin: '#6d8f3c', gloss: .25 },
+    motion: { gait: 'crawl', pace: 0, cadence: .45, sway: 2.2 },
+  },
   mantis: {
     name: 'praying mantis', latin: ['Mantis', 'religiosa'], like: 'ant',
     notes: 'Long raised prothorax carrying a triangular head and two folded raptorial forelegs; walks on the four rear legs; long abdomen under folded wings.',
@@ -30,7 +52,7 @@ const DESIGNS = CH.DESIGNS = {
       scale: .04,
       torso: { len: 1, segs: 3, r: [.3, .42, .36], asp: [.75, .8, .78], pitch: 20, breath: .5 },
       neck: { len: .08, segs: 1, pitch: 8, r: [.3, .3] },
-      head: { len: .4, r: .34, asp: .62, pitch: -16, jaw: true, snout: { len: .2, r0: .28, r1: .18, drop: .12, asp: .5, mouth: 1.2, nostril: true }, eye: { r: .11, fwd: .4, up: .55, side: .78, look: .25 } },
+      head: { len: .4, r: .34, asp: .62, pitch: -16, jaw: true, snout: { len: .2, r0: .28, r1: .18, drop: .12, asp: .5, mouth: 1.2, nostril: true }, eye: { kind: 'lidded', pupil: 'bar', r: .11, fwd: .4, up: .55, side: .78, look: .25 } },
       limbs: [
         { kind: 'leg', at: .9, segs: [.36, .36, .16, .12], r: [.09, .065, .05, .045, .04], stance: 'sprawl', yaw: 50, foot: 'pad', hipW: .8, drop: .35, ext: .85 },
         { kind: 'leg', at: .08, segs: [.52, .55, .3, .24], r: [.17, .1, .06, .05, .04], stance: 'sprawl', yaw: 100, foot: 'pad', hipW: .85, drop: .3, ext: .32 },
@@ -79,7 +101,11 @@ body.torso {len, segs (bones, 2-20), r (rear -> front), asp, pitch (0 horizontal
 body.upper {len, segs, pitch, r (base -> top), asp}: a second trunk section rising from the front of the torso: a centaur's human torso, a mantis' long raised prothorax. Limbs with region "upper" grow from it.
 body.neck {len, segs, pitch (angle above horizontal the neck points), pitch0 (same at its base), curve, r, asp}
 body.head {len, r, asp, pitch (negative = nose down), taper, jaw (false = no lower jaw),
-  eye {r, fwd (0 back -> 1 front of the head), up, side (0 centre -> 1 on the cheek), look (0 sideways, 1 forward), slit (1 = slit pupil), compound (true = insect or crab eye)},
+  eye {kind, pupil, r, fwd (0 back -> 1 front of the head), up, side (0 centre -> 1 on the cheek), look (0 sideways, 1 forward), rows},
+    kind: lidded (mammals, birds, frogs, most reptiles: an eyeball behind lids that blink) | lidless (fish, snakes, geckos, octopus: a round unblinking eye flush with the head) | compound (insects, crabs, shrimps: a faceted dome) | simple (spiders, scorpions, centipedes: small glossy beads, several pairs) | turret (chameleons: a scaly cone with a pinhole, each eye swivelling on its own)
+    pupil: round (most animals) | slit (vertical: small cats, foxes, crocodiles, vipers, geckos) | bar (horizontal: horses, goats, sheep, deer, toads, octopus)
+    Eyes follow the animal's life. Hunters look forward (look 0.8 to 3, eyes on the front of the face); the hunted look sideways (look 0.3 to 0.5, side near 1) and so do most fish, birds and lizards. r is normally 0.1 to 0.3 of head.r, larger in night animals, owls and frogs.
+    rows: for more than one pair give [fwd, up, side, r] per pair instead of r/fwd/up/side (side 0 = one eye on the midline). A spider has four pairs.
   snout {len, r0 (base), r1 (tip), drop, asp, beak (true = keratin beak), hook, nostril}, ear {type point|round|flap, len, w, out}, horn {n 1|2|4, len, r, at, out, back, curl}, tusk {len, r, curl, down, fwd}, crest {from, to, h}}
 body.tail {len, segs, r (base -> tip), asp, pitch (negative droops, positive raised), curl (bend along its length, positive curls up: pitch 40 + curl 180 arches forward over the back like a scorpion), fin {type "v" fish | "h" whale, len, span, notch}, club (radius), sting (length), fur}
   For insects, spiders and crustaceans the abdomen is the tail and the thorax (where the legs attach) is the torso.
@@ -114,7 +140,7 @@ Reply with ONE JSON object and nothing else:
 ${GRAMMAR}
 
 EXAMPLES (complete, valid designs)
-${['mantis', 'raptor', 'horse', 'eagle', 'turtle', 'shark'].map(exampleOf).join('\n')}
+${['mantis', 'raptor', 'horse', 'eagle', 'turtle', 'shark', 'chameleon'].map(exampleOf).join('\n')}
 
 DESCRIPTION: ${JSON.stringify(String(text).slice(0, 600))}`;
   if (prev) p += `\n\nYOUR PREVIOUS DESIGN:\n${JSON.stringify(prev)}\n\nTHE ENGINE BUILT IT AND REPORTED:\n- ${problems.join('\n- ')}\n\nReturn the complete corrected JSON object.`;
@@ -139,6 +165,19 @@ CH.checkDesign = function (d) {
     let x0 = 1e9, x1 = -1e9, y1 = -1e9; for (const b of rig.bones) for (const q of [b.head, b.tail]) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
     const L = (x1 - x0) * sc, H = y1 * sc, f = x => x >= 1 ? x.toFixed(1) + ' m' : x >= .01 ? (x * 100).toFixed(0) + ' cm' : (x * 1000).toFixed(1) + ' mm';
     out.facts.push(`${f(L)} long, ${f(H)} tall`, `${legs.length} walking legs, ${rig.limbs.filter(l => l.kind === 'arm').length} arms, ${rig.limbs.filter(l => l.kind === 'wing').length} wings`, `${M.name}${M.v ? ' at ' + (M.v * sc >= .1 ? (M.v * sc).toFixed(2) + ' m/s' : (M.v * sc * 100).toFixed(1) + ' cm/s') : ''}`);
+    { // the eyes, checked like any other anatomy: present, visible, a sensible size, not on top of each other, the right kind for the animal
+      const E = rig.eyes.filter(e => e.up), hd = v.body.head && !v.body.head.none ? v.body.head : null, PUP = ['round', 'vertical slit', 'faceted', 'horizontal bar'];
+      if (hd && !E.length) out.problems.push('The head has no eyes. Give head.eye (kind, r, fwd, up, side, look), or body.eyes for eyes carried on the body.');
+      if (E.length) { const e0 = E[0], rel = e0.r / (hd ? hd.r : v.body.torso.r[0]), kinds = [...new Set(E.map(e => e.kind))], iris = e0.kind === 'lidded' || e0.kind === 'lidless' || e0.kind === 'turret';
+        out.facts.push(`${E.length} ${kinds.join(' and ')} eye${E.length > 1 ? 's' : ''}${iris ? ', ' + PUP[e0.slit] + ' pupil' : ''}, ${(rel * 100).toFixed(0)}% of the head's half-width, set ${Math.round(Math.acos(clamp(e0.dir[0], -1, 1)) * 57.3)} degrees off straight ahead`);
+        if (hd && rel > .6) out.problems.push(`The eyes are ${(rel * 100).toFixed(0)}% of the head's half-width, which is too large. Most animals are at 10 to 30%; frogs, owls and tarsiers reach about 45%. Lower eye.r.`);
+        if (hd && rel < .05) out.problems.push(`The eyes are ${(rel * 100).toFixed(0)}% of the head's half-width, too small to be seen. Most animals are at 10 to 30%. Raise eye.r.`);
+        let hit = false, deep = 0; for (let i = 0; i < E.length; i++) { deep = Math.max(deep, vlen(sub(E[i].c, E[i].spec)) / E[i].r); for (let j = i + 1; j < E.length; j++) if (vlen(sub(E[i].c, E[j].c)) < (E[i].r + E[j].r) * .95) hit = true; }
+        if (hit) out.problems.push('Two eyes overlap. Move them apart (side, or the entries in rows) or make them smaller.');
+        if (deep > 4) out.problems.push(`An eye was placed deep inside the head and had to be moved ${deep.toFixed(0)} eye-radii to reach the skin, so it may not be where you meant. Put it on the surface: side near 1 for eyes on the flanks of the head, or a larger look with a smaller side for eyes on the front of the face.`);
+        if (e0.given && legs.some(l => l.spec.stance === 'arthro') && iris) out.problems.push(`Eye kind "${e0.kind}" does not belong on an arthropod: they have no eyeballs or lids. Use kind "compound" (insects, crabs) or "simple" (spiders, scorpions, centipedes).`);
+        if (e0.kind === 'simple' && E.length <= 2 && legs.length === 8) out.problems.push('An eight-legged arachnid carries several pairs of simple eyes. List them with eye.rows (a spider has four pairs, a scorpion one pair on top and a few small ones at the sides).');
+      } }
     out.ok = true; out.rig = rig; out.design = v;
   } catch (e) { out.problems.unshift('It could not be built: ' + (e && e.message || e)); }
   return out;

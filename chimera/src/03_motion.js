@@ -105,8 +105,15 @@ CH.makeMotion = function (rig, mo) {
     t += (hI || 0) * 1.7; const P = 2.3, n = Math.floor(t / P), u = t - n * P, tg = k => hsh(k) < .3 ? 0 : hsh(k + .5) * 2 - 1, a = tg(n - 1), b = tg(n), pa = hsh(n * 3.1 - 3.1) - .5, pb = hsh(n * 3.1) - .5;
     const sac = sstep(0, .07, u), fol = sstep(.12, .8, u), bl = x => x < 0 || x > .32 ? 0 : x < .07 ? sstep(0, .07, x) : x < .11 ? 1 : 1 - sstep(.11, .32, x);
     const Q = 3.7, m = Math.floor(t / Q); let blink = bl(t - m * Q - hsh(m + 9.3) * (Q - .6)); if (Math.abs(b - a) > .6) blink = Math.max(blink, bl(u + .03));
-    return { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08] };
+    const out = { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08] };
+    if (turrets) { // Turret eyes move one at a time, each scanning its own side in quick jumps through a huge arc while the head stays
+      // still. Every so often both swing forward and lock on to the same point, as a chameleon does before it shoots its tongue.
+      const C = 11, cu = (t % C) / C, conv = sstep(.6, .64, cu) * (1 - sstep(.84, .88, cu)); out.head = [out.head[0] * .25, out.head[1] * .25];
+      out.each = rig.eyes.map((e, i) => { if (e.kind !== 'turret') return null; const s = e.dir[2] < 0 ? -1 : 1, Pe = 1.3 + 1.1 * hsh(i * 7.7 + 1), x = t / Pe + i * .37, k = Math.floor(x), q = sstep(0, .09 / Pe, x - k), tgt = m => [hsh(m * 1.3 + i * 11.1) * 2 - 1, hsh(m * 2.9 + i * 5.3) * 2 - 1], A = tgt(k - 1), B = tgt(k);
+        return { yaw: s * lerp(lerp(A[0], B[0], q) * 1.05, 1.2, conv), pitch: lerp(lerp(A[1], B[1], q) * .55, .04, conv) }; }); }
+    return out;
   };
+  const turrets = rig.eyes.some(e => e.kind === 'turret');
   const look = (t, hI) => { if (!mo.alive) return [0, 0]; const f = M.face(t, hI).head; return [.05 * Math.sin(t * .63 + hI * 2.1) + .025 * Math.sin(t * 1.7 + hI) + f[0], .03 * Math.sin(t * .9 + hI * 1.3) + f[1]]; };
   const stSig = (st, ph) => {
     let bob = 0, sway = 0, yaw = 0, roll = 0, fx = 0; const n = st.legs.length;
