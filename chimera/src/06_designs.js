@@ -8,8 +8,27 @@ BASES.orca.body.head.eye.kind = 'lidded';
 // (0 = facing sideways, 90 = facing straight ahead; look = its tangent). Wolf 46.0 degrees, tiger 55.0, lion 53.3, with the rim tilted
 // 30 degrees upward as well (frontation 60.5 and 58.2; J. Anat. 234: 622, 2019, table 1; PMC6481418). Rabbit about 20, human 79.
 // The earlier 70 for the wolf came from confusing the axis of the socket with its rim, and turned the eye into the side of the muzzle.
-Object.assign(BASES.tiger.body.head.eye, { look: 1.43, tilt: 30, side: .5, fwd: .78, tall: .6, slant: 8 });
 Object.assign(BASES.wolf.body.head.eye, { look: 1.04, tilt: 28, side: .52, fwd: .74, tall: .46, slant: 14 });
+// ── The tiger's face, built on a skull. Fractions of head length (0.32 torso lengths = 38 cm, nose to the back of the skull).
+// From skull measurements of adult males (Mazak 2010 and others, table in PMC4640610): condylobasal length 288 mm and up, width
+// across the cheekbones 218 mm and up (about 0.68 of the greatest length), between the eye sockets 71 mm, nasal bones 105 mm,
+// upper canine 56 mm; a tiger-like skull in PMC3189913 gives the lower jaw 0.64 of the skull's length and the lower canine 0.72 of
+// the upper. From front-on photographs of tigers (AFHQ samples): eye centres 0.40 of the face width apart, each eye 0.12 of it
+// wide, nose pad 0.24, the white muzzle 0.49, and the eye line 0.42 of the way from the crown to the chin.
+BASES.tiger.body.neck.r = [.145, .1];
+BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8,
+  skull: { cran: { x0: .2, x1: .46, y: .075, r: .255, asp: .95 }, cheek: { xb: .3, xf: .65, y: -.03, zb: .27, zf: .215, r: .108 },
+    bridge: { x0: .46, y0: .15, x1: .9, y1: .045, r0: .115, r1: .078 }, brow: { x: .58, y: .175, z: .15, r: .048 },
+    muzzle: { x0: .62, x1: .88, y: -.05, r0: .14, r1: .122, asp: .84, lip: { x0: .66, x1: .87, z: .124, r: .046 } }, pad: { x: .865, y: -.085, z: .082, r: .088 }, nose: { x: .955, y: .0, r: .062 },
+    hinge: { x: .235, y: -.14, z: .21 }, seam: { x: .905, y: -.18 }, corner: .66, eyeX: .64,
+    jaw: { x0: .31, y0: -.215, x1: .8, y1: -.236, r0: .13, r1: .112, asp: .6, chin: { x: .815, y: -.25, r: .086 }, ramus: .085, lip: { x0: .66, x1: .85, z: .108, r: .042 } }, open: 26, gape: 62,
+    // teeth: [distance along the jaw, half-spacing, height, radius]; a cat has 3 incisors, 1 canine and 3 or 4 cheek teeth a side
+    teeth: { upper: { incisors: [[.895, .014, .034, .012], [.89, .04, .036, .012], [.878, .064, .044, .014]], canine: [.83, .112, .147, .033], cheek: [[.72, .135, .044, .03], [.655, .15, .056, .04], [.6, .158, .046, .03]] },
+      lower: { incisors: [[.875, .012, .028, .01], [.87, .034, .03, .01], [.86, .055, .034, .011]], canine: [.862, .088, .106, .028], cheek: [[.735, .118, .036, .026], [.675, .13, .046, .034], [.615, .138, .05, .036]] },
+      tongue: [.36, .8, .085, .034] },
+    paint: 'tiger' },
+  eye: { r: .0138, fwd: .64, up: .21, side: .435, look: 1.43, tilt: 30, tall: .5, slant: 11 },
+  ear: { type: 'round', len: .024, w: .034, out: .45, at: .25, up: .92, side: .74, back: .1 } };
 // A horse's eye is the widest point of its head: it stands on a bony ring at the side of the skull. Opening, cornea and pupil are all
 // horizontal ovals, the iris dark brown (Equine Ophthalmology, ch. 1).
 Object.assign(BASES.horse.body.head.eye, { r: .017, pupil: 'bar', rim: 1, tall: .52, fwd: .74, up: .36 }); BASES.horse.skin.eye = BASES.horse.skin.eye || '#6b3d1a';

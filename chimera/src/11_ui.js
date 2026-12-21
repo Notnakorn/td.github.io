@@ -49,6 +49,7 @@ CH.startApp = function (saved) {
     R.setSkin(g.skin, rig);
     const mKey = key + JSON.stringify(g.motion) + (g.motion.gait === 'fly' || g.body.gait === 'fly' ? rig.density : ''), moved = mKey !== S.motionKey;
     if (moved) { S.motionKey = mKey; S.M = CH.makeMotion(rig, Object.assign({}, g.motion)); }
+    $('#mouth-row').hidden = !(rig.faces && rig.faces.length);
     R.env = (S.M.mode === 'swim' || S.M.mode === 'jet') && g.body.habitat ? 'water' : g.body.habitat === 'water' ? 'water' : 'land';
     const unit = [1e-3, 1e-2, .1, 1, 10].map(u => u / rig.scale), gsz = unit.find(u => u > R.skin.Girth * 1.2) || unit[4]; R.grid = gsz; S.gridM = gsz * rig.scale;
     if (moved) { R.feet = []; S.prevContact = []; }
@@ -162,6 +163,8 @@ CH.startApp = function (saved) {
   $('#s-surface').onchange = e => setSkin('surface', e.target.value); $('#s-pattern').onchange = e => setSkin('pattern', e.target.value);
   for (const k of ['base', 'belly', 'pat', 'eye', 'keratin', 'glowC']) $('#c-' + k).oninput = e => setSkin(k, e.target.value);
   $('#m-gait').onchange = e => { S.spec.motion = S.spec.motion || {}; S.spec.motion.gait = e.target.value; apply(); };
+  $('#mouth-row').append(slider('m-jaw', 'Hold mouth open', 0, 1, .01, v => { S.jawSet = v > .01 ? v : null; })); $('#m-jaw').value = 0;
+  $('#roar').onclick = () => { S.jawSet = null; $('#m-jaw').value = 0; $('#m-jaw').nextElementSibling.textContent = ''; S.roarAt = S.time; if (!S.playing) $('#play').click(); };
   $('#torture').onclick = () => { S.spec.motion = Object.assign({}, S.spec.motion, { gait: S.M.name === 'contort' ? 'auto' : 'contort' }); apply(); };
   $$('#steppers button').forEach(b => b.onclick = () => { const k = b.dataset.k, d = +b.dataset.d; S.spec.add = S.spec.add || {}; if (k === 'legs') { const n = S.rig.limbs.filter(l => l.kind === 'leg').length; S.spec.add.legs = clamp((Math.round(n / 2) + d) * 2, 2, 44); } else S.spec.add.heads = clamp((S.g.body.heads || 1) + d, 1, 5); later(150); });
   $$('#toggles button').forEach(b => b.onclick = () => { const k = b.dataset.k, a = S.spec.add = S.spec.add || {}, on = b.getAttribute('aria-pressed') === 'true';
@@ -225,6 +228,7 @@ CH.startApp = function (saved) {
     const dt = Math.min(typed ? .13 : .05, (now - last) / 1000); last = now; if (!S.rig || !S.M || document.hidden || S.lost) return;
     const M = S.M, auto = Math.min(1, 2.2 * M.T), ts = (S.speed || auto) * (S.playing ? 1 : 0);
     S.phase = frac(S.phase + dt * ts / M.T); S.time += dt * (S.playing ? Math.max(ts, .35) : 0);
+    M.jawSet = S.jawSet; M.roarAt = S.roarAt;   // the mouth is the user's to hold open or to throw a roar with
     M.pose(S.phase, S.time);
     R.off[0] += M.dir[0] * M.v * dt * ts; R.off[1] += M.dir[2] * M.v * dt * ts;
     const legs = S.rig.limbs; let li = 0;

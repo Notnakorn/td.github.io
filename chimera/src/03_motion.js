@@ -100,12 +100,24 @@ CH.makeMotion = function (rig, mo) {
   // Attention comes in fixations: the eyes jump to a new target, the head follows a moment later, and as it arrives the eyes
   // settle back to the middle of their sockets. Blinks come every few seconds and ride along with most large glances.
   const hsh = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  // The mouth, 0 closed to 1 at full gape: shut most of the time, a wide yawn every so often, a pant when the animal is working hard,
+  // and whatever the user asks for: a held opening (M.jawSet) or a roar thrown now (M.roarAt).
+  const gapeEnv = (x, up, hold, down) => x < 0 || x > up + hold + down ? 0 : x < up ? sstep(0, up, x) : x < up + hold ? 1 : 1 - sstep(up + hold, up + hold + down, x);
+  M.mouth = function (t, hI) {
+    if (M.jawSet != null) return clamp(M.jawSet, 0, 1);
+    let j = 0; if (M.roarAt != null) { const x = t - M.roarAt, e = gapeEnv(x, .28, 1.5, .7); j = e * (.93 + .07 * Math.sin(x * 31)); }
+    if (!mo.alive) return j;
+    const Y = 11, k = Math.floor(t / Y + (hI || 0) * .37), x = t + (hI || 0) * .37 * Y - k * Y - 2.5 - hsh(k + 4.2) * (Y - 6.5);
+    j = Math.max(j, gapeEnv(x, 1.1, .9, 1) * .86);
+    if (M.v && rig.hipH && M.v / Math.sqrt(9.81 / (rig.scale || 1) * rig.hipH) > .9) j = Math.max(j, .13 + .05 * Math.sin(t * 9));   // running hard: panting
+    return j;
+  };
   M.face = function (t, hI) {
-    if (!mo.alive) return { yaw: 0, pitch: 0, blink: 0, head: [0, 0] };
+    if (!mo.alive) return { yaw: 0, pitch: 0, blink: 0, head: [0, 0], jaw: M.mouth(t, hI) };
     t += (hI || 0) * 1.7; const P = 2.3, n = Math.floor(t / P), u = t - n * P, tg = k => hsh(k) < .3 ? 0 : hsh(k + .5) * 2 - 1, a = tg(n - 1), b = tg(n), pa = hsh(n * 3.1 - 3.1) - .5, pb = hsh(n * 3.1) - .5;
     const sac = sstep(0, .07, u), fol = sstep(.12, .8, u), bl = x => x < 0 || x > .32 ? 0 : x < .07 ? sstep(0, .07, x) : x < .11 ? 1 : 1 - sstep(.11, .32, x);
     const Q = 3.7, m = Math.floor(t / Q); let blink = bl(t - m * Q - hsh(m + 9.3) * (Q - .6)); if (Math.abs(b - a) > .6) blink = Math.max(blink, bl(u + .03));
-    const out = { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08] };
+    const out = { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08], jaw: M.mouth(t - (hI || 0) * 1.7, hI) };
     if (turrets) { // Turret eyes move one at a time, each scanning its own side in quick jumps through a huge arc while the head stays
       // still. Every so often both swing forward and lock on to the same point, as a chameleon does before it shoots its tongue.
       const C = 11, cu = (t % C) / C, conv = sstep(.6, .64, cu) * (1 - sstep(.84, .88, cu)); out.head = [out.head[0] * .25, out.head[1] * .25];
@@ -296,6 +308,7 @@ CH.makeMotion = function (rig, mo) {
       else if (l.kind === 'arm') poseArm(l, ph, t); else if (l.kind === 'wing') poseWing(l, ph, t);
       else if (l.kind === 'tentacle') poseTent(l, ph, t); else poseSimple(l, ph, t);
     }
+    for (const F of rig.faces || []) { const g = M.mouth(t, F.hI) * F.gape; D[F.jb] = m3mul(D[F.hb], m3axis(F.Z, F.open - g)); attach(F.jb); }   // rest is open by F.open; shut is a turn the other way
     // living radii: breath and working muscle, applied to the field itself
     const lv = rig.live || (rig.live = new Float32Array(rig.nP).fill(1)), meta = rig.meta;
     const coupled = md === 'gait' && G.bob < 0 && stations.length > 1, bt = coupled ? Math.sin(TAU * ph) : Math.sin(TAU * t / (rig.breathT || 3)) * (mo.alive ? 1 : 0);

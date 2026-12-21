@@ -190,6 +190,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px;margin:0}
       <div class="rowf"><select id="m-gait" aria-label="Gait"></select><button class="btn" id="play">Pause</button>
         <select id="speed" aria-label="Playback speed" style="flex:0 0 124px"><option value="0">auto speed</option><option value="1">real time</option><option value="0.5">½ speed</option><option value="0.25">¼ speed</option><option value="0.1">⅒ speed</option></select></div>
       <div class="grp" id="motion-sliders"></div>
+      <div class="grp" id="mouth-row" hidden><div class="rowf"><button class="btn" id="roar">Roar</button></div></div>
       <div class="rowf"><button class="btn" id="torture">Torture test</button></div>
       <p class="hint">Every joint is driven by one stride phase. Speed and stride length come from the Froude number for this hip height, so an ant and an elephant each move at their own tempo.</p>
     </div>
@@ -464,9 +465,56 @@ CH.buildRig = function (body) {
     o = o || {}; let d = sub(B, A); d = vlen(d) > 1e-6 ? norm(d) : [1, 0, 0];
     let u = o.u ? sub(o.u, mul(d, dot(o.u, d))) : upRef(d); u = vlen(u) > 1e-4 ? norm(u) : upRef(d);
     pr.push(A[0], A[1], A[2], ra, B[0], B[1], B[2], rb, u[0], u[1], u[2], o.aspA ?? o.asp ?? 1, o.aspB ?? o.asp ?? 1, o.part ?? part(), o.k ?? 1, 0, u[0], u[1], u[2], 0);
-    meta.push({ b: [b, b, b], sA: o.sA ?? o.s ?? 0, sB: o.sB ?? o.s ?? 0, tA: o.tA ?? 0, tB: o.tB ?? 0, reg: o.reg ?? 0, mat: o.mat ?? 0, fur: o.fur ?? 1, mane: o.mane ?? 0, breath: o.breath ?? 0, flex: o.flex ?? 0, limb: o.limb ?? -1, flow: o.flow || ([0, 1, 2, 10].includes(o.reg ?? 0) ? mul(d, -1) : d), thin: o.thin || 0, u, prev: -1, next: -1 });
+    meta.push({ b: [b, o.b2 ?? b, b], sA: o.sA ?? o.s ?? 0, sB: o.sB ?? o.s ?? 0, tA: o.tA ?? 0, tB: o.tB ?? 0, reg: o.reg ?? 0, mat: o.mat ?? 0, fur: o.fur ?? 1, mane: o.mane ?? 0, breath: o.breath ?? 0, flex: o.flex ?? 0, limb: o.limb ?? -1, flow: o.flow || ([0, 1, 2, 10].includes(o.reg ?? 0) ? mul(d, -1) : d), thin: o.thin || 0, fine: o.fine || 0, u, prev: -1, next: -1 });
     if (o.chain) { const c = o.chain, me = meta.length - 1; if (c.last >= 0) { meta[me].prev = c.last; meta[c.last].next = me; } c.last = me; }
     return meta.length - 1;
+  }
+  // ── A face built on a skull. Every length is a fraction of the head's length L, in the head's own frame: x from the back of
+  // the skull to the tip of the nose, y up, z out to the side. The upper skull rides on the head bone; the lower jaw has a bone of
+  // its own, hinged where a real jaw is, and the head is modelled with the mouth open so that it has an inside to show.
+  function buildSkull(K, hI, hb, nk, E, hd, up, side, H) {
+    const L = H.len, Pt = (x, y, z) => add(add(madd(E, hd, x * L), mul(up, y * L)), mul(side, z * L)), fur = H.fur ?? .5, sx = x => sHead(clamp(x, 0, 1) * L / (L + (H.snout ? H.snout.len : 0)));
+    const O = (x, o) => Object.assign({ reg: 2, fur, s: sx(x), part: part(), fine: 1 }, o || {});   // fine: the small shapes of a face do not get to set the mesh density of the whole animal
+    const c = K.cran, ck = K.cheek, bg = K.bridge, bw = K.brow, mz = K.muzzle, pd = K.pad, ns = K.nose, hg = K.hinge, sm = K.seam, jw = K.jaw;
+    cap(hb, Pt(c.x0, c.y, 0), Pt(c.x1, c.y + .012, 0), c.r * L, c.r * L * .96, O(c.x0, { asp: c.asp ?? .92 }));                      // braincase
+    for (const sd of [-1, 1]) {
+      cap(hb, Pt(ck.xb, ck.y, sd * ck.zb), Pt(ck.xf, ck.y - .012, sd * ck.zf), ck.r * L, ck.r * L * .8, O(ck.xb, { asp: 1.1 }));    // cheekbone: the widest part of the face
+      if (bw) cap(hb, Pt(bw.x - .06, bw.y + .02, sd * (bw.z - .05)), Pt(bw.x + .04, bw.y - .012, sd * (bw.z + .06)), bw.r * L, bw.r * L * .8, O(bw.x));   // brow over the eye
+      if (pd) { const q = Pt(pd.x, pd.y, sd * pd.z); cap(hb, q, q, pd.r * L, pd.r * L, O(pd.x, { fur: fur * .6 })); }                  // whisker pad, which carries the upper lip
+    }
+    cap(hb, Pt(bg.x0, bg.y0, 0), Pt(bg.x1, bg.y1, 0), bg.r0 * L, bg.r1 * L, O(bg.x0, { asp: .8 }));                                   // forehead running down into the bridge of the nose
+    cap(hb, Pt(mz.x0, mz.y, 0), Pt(mz.x1, mz.y - .018, 0), mz.r0 * L, mz.r1 * L, O(mz.x0, { asp: mz.asp ?? .78, fur: fur * .6 }));   // upper jaw
+    cap(hb, Pt(ns.x - ns.r * .55, ns.y + .012, 0), Pt(ns.x, ns.y, 0), ns.r * L, ns.r * L * .85, O(ns.x, { asp: .82, fur: 0 }));       // the nose itself, bare
+    // the hinge, and the two planes the lips lie in: the upper one fixed to the skull, the lower one turning with the jaw
+    const Jc = Pt(hg.x, hg.y, 0), S = Pt(sm.x, sm.y, 0), fA = norm(sub(S, Jc)), nA = norm(cross(side, fA)), th0 = (K.open ?? 26) * DEG, Ro = m3axis(side, -th0), fB = m3v(Ro, fA), nB = m3v(Ro, nA);
+    const Pj = (x, y, z) => add(Jc, m3v(Ro, sub(Pt(x, y, z), Jc))), uj = m3v(Ro, up), yA = x => hg.y + (sm.y - hg.y) * (x - hg.x) / (sm.x - hg.x);
+    cap(hb, Pt(hg.x + .22, yA(hg.x + .22) + .04, 0), Pt(mz.x1, yA(mz.x1) + .036, 0), mz.r0 * L * .9, mz.r1 * L * .9, O(mz.x0, { asp: .42, fur: 0 }));   // roof of the mouth
+    const jb = bone('jaw' + hI, hb, Jc, Pj(jw.chin.x + .06, jw.chin.y, 0), 'jaw', { hI }); nk.jaw = jb;
+    cap(jb, Pj(jw.x0, jw.y0, 0), Pj(jw.x1, jw.y1, 0), jw.r0 * L, jw.r1 * L, O(jw.x0, { asp: jw.asp ?? .7, u: uj, fur: fur * .6 }));   // lower jaw
+    { const q = Pj(jw.chin.x, jw.chin.y, 0); cap(jb, q, q, jw.chin.r * L, jw.chin.r * L, O(jw.chin.x, { fur: fur * .6 })); }                // chin
+    for (const sd of [-1, 1]) {
+      cap(jb, Pj(hg.x + .03, hg.y - .01, sd * hg.z), Pj(jw.x0 + .16, jw.y0 + .01, sd * jw.r0 * .78), jw.ramus * L, jw.ramus * L * .9, O(jw.x0));   // the jaw's rising branch
+      cap(hb, Pt(ck.xb + .1, ck.y - .03, sd * ck.zb * .94), Pj(jw.x0 + .06, jw.y0 - .015, sd * jw.r0 * .87), ck.r * L * 1.1, ck.r * L * .95, O(ck.xb, { b2: jb }));   // the chewing muscle, from cheekbone to jaw: it stretches as the mouth opens
+      // lips: a roll of flesh along each edge of each jaw, so the two meet in a line instead of leaving the gap two round jaws would
+      const ul = mz.lip, ll = jw.lip;
+      if (ul) cap(hb, Pt(ul.x0, yA(ul.x0) + ul.r * .82, sd * ul.z), Pt(ul.x1, yA(ul.x1) + ul.r * .82, sd * ul.z * .92), ul.r * L, ul.r * L, O(ul.x0, { fur: fur * .4 }));
+      if (ll) cap(jb, Pj(ll.x0, yA(ll.x0) - ll.r * .82, sd * ll.z), Pj(ll.x1, yA(ll.x1) - ll.r * .82, sd * ll.z * .9), ll.r * L, ll.r * L, O(ll.x0, { fur: fur * .4 }));
+      spots.push({ c: Pt(ns.x + ns.r * .5, ns.y - ns.r * .12, sd * ns.r * .52), r: ns.r * L * .26 });
+    }
+    const F = { hI, hb, jb, L, O: E.slice(), X: hd.slice(), Y: up.slice(), Z: side.slice(), J: Jc, fA, nA, fB, nB, open: th0, gape: (K.gape ?? 62) * DEG, xc: (K.corner ?? hg.x + .4) * L - hg.x * L, reach: vlen(sub(S, Jc)) + ns.r * L, hw: (mz.r0 + (pd ? pd.r * .5 : 0)) * L * 1.25, hwIn: (mz.lip ? mz.lip.z - mz.lip.r * .2 : mz.r0 * .8) * L, fIn: vlen(sub(S, Jc)) - (K.lipFront ?? .045) * L,
+      nose: [...Pt(ns.x, ns.y, 0), ns.r * L], pad: pd ? [...Pt(pd.x, pd.y, 0), pd.r * L, pd.z * L] : null, ear: H.ear ? (() => { const er = H.ear, rY = H.r * (H.asp ?? 1); return [(L * (er.at ?? .28) - er.len * .05) / L, (rY * (er.up ?? .75) + er.len * .6) / L, (H.r * (er.side ?? .62) + er.len * .25) / L, (er.w + er.len * .4) / L]; })() : null, eyeX: (K.eyeX ?? .6) * L, paint: K.paint || null };
+    faces.push(F);
+    // teeth and tongue: rigid pieces carried by the skull or the jaw, set along the two lip planes
+    const T = K.teeth;
+    if (T) { const on = (lower, f, z, sink) => { const fw = lower ? fB : fA, n = lower ? nB : nA; return add(add(madd(Jc, fw, f * L - hg.x * L), mul(side, z * L)), mul(n, (lower ? -1 : 1) * sink * L)); };
+      const put = (lower, x, z, len, rx, rz, o) => { for (const sd of (z === 0 ? [0] : [-1, 1])) { const n = lower ? nB : nA, fw = lower ? fB : fA, d = norm(add(add(mul(n, lower ? 1 : -1), mul(side, sd * (o && o.splay || 0))), mul(fw, o && o.rake || 0)));
+        teeth.push({ bone: lower ? jb : hb, lower: lower ? 1 : 0, p: on(lower, x, sd * z, (o && o.sink) || .012), d, len: len * L, rx: rx * L, rz: rz * L, fw, curve: (o && o.curve) || 0, blade: (o && o.blade) || 0, hI }); } };
+      for (const lower of [0, 1]) { const t = lower ? T.lower : T.upper; if (!t) continue;
+        (t.incisors || []).forEach(([x, z, len, r]) => put(lower, x, z, len, r, r * .8, { rake: .12 }));
+        if (t.canine) put(lower, t.canine[0], t.canine[1], t.canine[2], t.canine[3], t.canine[3] * .78, { curve: -.16, splay: .06, rake: lower ? .1 : .16, sink: .03 });
+        (t.cheek || []).forEach(([x, z, len, rx]) => put(lower, x, z, len, rx, rx * .5, { blade: 1 })); }
+      if (T.tongue) F.tongue = { from: T.tongue[0] * L - hg.x * L, to: T.tongue[1] * L - hg.x * L, w: T.tongue[2] * L, lift: (T.tongue[3] ?? .03) * L }; }
+    return Pt(ns.x, ns.y, 0);
   }
   function tri(bs, A, B, C, ra, rb, rc, o) {
     o = o || {};
@@ -520,7 +568,7 @@ CH.buildRig = function (body) {
   const upperPt = at => { const nU = uj.length - 1, f = clamp(at, 0, 1) * nU, i = Math.min(nU - 1, Math.floor(f)); return mix3(uj[i], uj[i + 1], f - i); };
   const upperBone = at => spine.upper[Math.min(spine.upper.length - 1, Math.floor(clamp(at, 0, .9999) * spine.upper.length))];
   // necks + heads (a hydra just repeats this fan)
-  const nHeads = body.heads || 1, fan = (body.headFan ?? 30) * DEG, headInfo = [];
+  const nHeads = body.heads || 1, fan = (body.headFan ?? 30) * DEG, headInfo = [], faces = [], teeth = [];
   for (let hI = 0; hI < nHeads; hI++) {
     const yawF = nHeads > 1 ? (hI / (nHeads - 1) - .5) * 2 * fan : 0, nN = N.len > 0 ? (N.segs || 3) : 0, pN = part();
     let p0 = (N.pitch0 ?? (lastPitch / DEG + (N.pitch ?? 0)) / 2), cur = add(top, [0, 0, Math.sin(yawF) * rT(1) * .45]), pb = topBone; const nk = { bones: [], yaw: yawF }, chN = { last: chAx.last };
@@ -535,9 +583,11 @@ CH.buildRig = function (body) {
     const hb = bone('head' + hI, pb, cur, madd(cur, hd, Lhead), 'head', { hI }); nk.head = hb; spine.necks.push(nk);
     const up = upRef(hd), side = cross(hd, up), E = cur, rY = H.r * (H.asp ?? 1), sn = H.snout, o2 = { reg: 2, fur: H.fur ?? .5 };
     const at3 = (f, u, s) => add(add(madd(E, hd, f), mul(up, u)), mul(side, s));
-    if (!H.none) cap(hb, at3(H.len * .3, 0, 0), at3(H.len * .72, 0, 0), H.r, H.r * (H.taper ?? .92), Object.assign({ asp: H.asp ?? 1, sA: sHead(.3 * H.len / Lhead), sB: sHead(.72 * H.len / Lhead), part: part() }, o2));
+    const SK = H.skull && !H.none ? H.skull : null;
+    if (!H.none && !SK) cap(hb, at3(H.len * .3, 0, 0), at3(H.len * .72, 0, 0), H.r, H.r * (H.taper ?? .92), Object.assign({ asp: H.asp ?? 1, sA: sHead(.3 * H.len / Lhead), sB: sHead(.72 * H.len / Lhead), part: part() }, o2));
     let tip = at3(H.len, 0, 0);
-    if (sn) {
+    if (SK) tip = buildSkull(SK, hI, hb, nk, E, hd, up, side, H);
+    if (sn && !SK) {
       const dr = (sn.drop || 0) * rY, sA = at3(H.len * .74, -dr * .6, 0); tip = at3(H.len + sn.len - sn.r1 * .9, -dr - (sn.droop || 0) * sn.len, 0);
       const pS = part(); cap(hb, sA, tip, sn.r0, sn.r1, Object.assign({}, o2, { asp: sn.asp ?? .85, sA: sHead(.74 * H.len / Lhead), sB: sHead(1), part: pS, mat: sn.beak ? 1 : 0, fur: sn.beak ? 0 : .3, k: sn.beak ? .55 : 1 }));
       if (sn.hook) cap(hb, tip, add(tip, add(mul(hd, sn.r1 * .9), mul(up, -sn.hook))), sn.r1, sn.r1 * .25, { part: pS, mat: 1, fur: 0, reg: 2, s: sHead(1), k: .55 });
@@ -556,7 +606,7 @@ CH.buildRig = function (body) {
     }
     const er = H.ear;
     if (er) for (const sd of [-1, 1]) {
-      const b0 = at3(H.len * (er.at ?? .28), rY * (er.type === 'flap' ? .55 : .75), sd * H.r * (er.side ?? (er.type === 'flap' ? 1.02 : .62)));
+      const b0 = at3(H.len * (er.at ?? .28), rY * (er.up ?? (er.type === 'flap' ? .55 : .75)), sd * H.r * (er.side ?? (er.type === 'flap' ? 1.02 : .62)));
       if (er.type === 'flap') {
         const P3 = (a, u, sdv) => add(b0, add(mul(hd, a), add(mul(up, u), mul(side, sd * sdv))));
         const tipE = P3(-er.w * .8, -er.len * .35, er.w * .62);
@@ -566,7 +616,7 @@ CH.buildRig = function (body) {
         tri([hb, eb, hb], topE, tipE, b0, th, th, th * 1.4, { part: pE, reg: 2, mat: 3, s: sHead(.2) }); tri([hb, eb, hb], b0, tipE, bot, th * 1.4, th, th, { part: pE, reg: 2, mat: 3, s: sHead(.2) });
       } else {
         const d = norm(add(add(up, mul(side, sd * (er.out ?? .35))), mul(hd, -(er.back ?? .15))));
-        cap(hb, b0, madd(b0, d, er.len), er.w, er.w * (er.type === 'round' ? .8 : .22), { asp: .3, u: add(hd, mul(side, sd * .4)), part: part(), k: .7, reg: 2, fur: .3, s: sHead(.25) });
+        cap(hb, b0, madd(b0, d, er.len), er.w, er.w * (er.type === 'round' ? .8 : .22), { asp: .3, u: add(hd, mul(side, sd * .4)), part: part(), k: .7, reg: 2, fur: .3, s: sHead(.25), fine: SK ? 1 : 0 });
       }
     }
     const hn = H.horn;
@@ -713,7 +763,7 @@ CH.buildRig = function (body) {
   if (bones.length > 255) throw new Error('Too many bones (' + bones.length + '); reduce legs or segments.');
   const P = new Float32Array(pr), nP = meta.length;
   CH.blendAxes(P, meta, nP, i => meta[i].u);
-  const rig = { body, scale: body.scale || 1, K0: body.flesh ?? .3, bones, spine, stations, limbs, P, nP, meta, eyes, spots, mouths, headInfo, pitch, total, hipH: stn.length ? Math.max(...limbs.filter(l => l.kind === 'leg').map(l => l.hipY)) : Math.max(.2, rT(.5) * aT(.5) * 2), nParts: nPart };
+  const rig = { body, scale: body.scale || 1, K0: body.flesh ?? .3, bones, spine, stations, limbs, P, nP, meta, eyes, spots, mouths, headInfo, faces, teeth, pitch, total, hipH: stn.length ? Math.max(...limbs.filter(l => l.kind === 'leg').map(l => l.hipY)) : Math.max(.2, rT(.5) * aT(.5) * 2), nParts: nPart };
   rig.legged = stn.length > 0; rig.length = total;
   // Seat the eyes. An eye whose centre was given inside the head could never be seen, however it was drawn (the tiger's and the
   // wolf's were). Walk each one out along its gaze until it lies just under the skin.
@@ -750,7 +800,7 @@ CH.fit = function (rig, nodeBudget, vertBudget) {
   for (let i = 0; i < rig.nP; i++) {
     const o = i * PS, [lo, hi] = primBounds(P, o, K0, 0, 3.2); vol += (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]);
     if (P[o + 15] > .5) { const ab = [P[o + 4] - P[o], P[o + 5] - P[o + 1], P[o + 6] - P[o + 2]], ac = [P[o + 8] - P[o], P[o + 9] - P[o + 1], P[o + 10] - P[o + 2]]; area += vlen(cross(ab, ac)); }
-    else { const l = Math.hypot(P[o + 4] - P[o], P[o + 5] - P[o + 1], P[o + 6] - P[o + 2]), r = (P[o + 3] + P[o + 7]) / 2, a = (P[o + 11] + P[o + 12]) / 2; area += Math.PI * r * (1 + a) * (l + r); if (!rig.meta[i].thin && rig.meta[i].mat !== 2) rmin = Math.min(rmin, Math.max(P[o + 3], P[o + 7]) * Math.min(1, a)); }
+    else { const l = Math.hypot(P[o + 4] - P[o], P[o + 5] - P[o + 1], P[o + 6] - P[o + 2]), r = (P[o + 3] + P[o + 7]) / 2, a = (P[o + 11] + P[o + 12]) / 2; area += Math.PI * r * (1 + a) * (l + r); if (!rig.meta[i].thin && !rig.meta[i].fine && rig.meta[i].mat !== 2) rmin = Math.min(rmin, Math.max(P[o + 3], P[o + 7]) * Math.min(1, a)); }
   }
   const h0 = Math.max(Math.cbrt(vol / nodeBudget), Math.sqrt(area * .62 / vertBudget));
   let h = clamp(rmin / .95, h0 * .84, h0);
@@ -876,12 +926,24 @@ CH.makeMotion = function (rig, mo) {
   // Attention comes in fixations: the eyes jump to a new target, the head follows a moment later, and as it arrives the eyes
   // settle back to the middle of their sockets. Blinks come every few seconds and ride along with most large glances.
   const hsh = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  // The mouth, 0 closed to 1 at full gape: shut most of the time, a wide yawn every so often, a pant when the animal is working hard,
+  // and whatever the user asks for: a held opening (M.jawSet) or a roar thrown now (M.roarAt).
+  const gapeEnv = (x, up, hold, down) => x < 0 || x > up + hold + down ? 0 : x < up ? sstep(0, up, x) : x < up + hold ? 1 : 1 - sstep(up + hold, up + hold + down, x);
+  M.mouth = function (t, hI) {
+    if (M.jawSet != null) return clamp(M.jawSet, 0, 1);
+    let j = 0; if (M.roarAt != null) { const x = t - M.roarAt, e = gapeEnv(x, .28, 1.5, .7); j = e * (.93 + .07 * Math.sin(x * 31)); }
+    if (!mo.alive) return j;
+    const Y = 11, k = Math.floor(t / Y + (hI || 0) * .37), x = t + (hI || 0) * .37 * Y - k * Y - 2.5 - hsh(k + 4.2) * (Y - 6.5);
+    j = Math.max(j, gapeEnv(x, 1.1, .9, 1) * .86);
+    if (M.v && rig.hipH && M.v / Math.sqrt(9.81 / (rig.scale || 1) * rig.hipH) > .9) j = Math.max(j, .13 + .05 * Math.sin(t * 9));   // running hard: panting
+    return j;
+  };
   M.face = function (t, hI) {
-    if (!mo.alive) return { yaw: 0, pitch: 0, blink: 0, head: [0, 0] };
+    if (!mo.alive) return { yaw: 0, pitch: 0, blink: 0, head: [0, 0], jaw: M.mouth(t, hI) };
     t += (hI || 0) * 1.7; const P = 2.3, n = Math.floor(t / P), u = t - n * P, tg = k => hsh(k) < .3 ? 0 : hsh(k + .5) * 2 - 1, a = tg(n - 1), b = tg(n), pa = hsh(n * 3.1 - 3.1) - .5, pb = hsh(n * 3.1) - .5;
     const sac = sstep(0, .07, u), fol = sstep(.12, .8, u), bl = x => x < 0 || x > .32 ? 0 : x < .07 ? sstep(0, .07, x) : x < .11 ? 1 : 1 - sstep(.11, .32, x);
     const Q = 3.7, m = Math.floor(t / Q); let blink = bl(t - m * Q - hsh(m + 9.3) * (Q - .6)); if (Math.abs(b - a) > .6) blink = Math.max(blink, bl(u + .03));
-    const out = { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08] };
+    const out = { yaw: (lerp(a, b, sac) - lerp(a, b, fol)) * .13, pitch: (lerp(pa, pb, sac) - lerp(pa, pb, fol)) * .08, blink, head: [lerp(a, b, fol) * .2, lerp(pa, pb, fol) * .08], jaw: M.mouth(t - (hI || 0) * 1.7, hI) };
     if (turrets) { // Turret eyes move one at a time, each scanning its own side in quick jumps through a huge arc while the head stays
       // still. Every so often both swing forward and lock on to the same point, as a chameleon does before it shoots its tongue.
       const C = 11, cu = (t % C) / C, conv = sstep(.6, .64, cu) * (1 - sstep(.84, .88, cu)); out.head = [out.head[0] * .25, out.head[1] * .25];
@@ -1072,6 +1134,7 @@ CH.makeMotion = function (rig, mo) {
       else if (l.kind === 'arm') poseArm(l, ph, t); else if (l.kind === 'wing') poseWing(l, ph, t);
       else if (l.kind === 'tentacle') poseTent(l, ph, t); else poseSimple(l, ph, t);
     }
+    for (const F of rig.faces || []) { const g = M.mouth(t, F.hI) * F.gape; D[F.jb] = m3mul(D[F.hb], m3axis(F.Z, F.open - g)); attach(F.jb); }   // rest is open by F.open; shut is a turn the other way
     // living radii: breath and working muscle, applied to the field itself
     const lv = rig.live || (rig.live = new Float32Array(rig.nP).fill(1)), meta = rig.meta;
     const coupled = md === 'gait' && G.bob < 0 && stations.length > 1, bt = coupled ? Math.sin(TAU * ph) : Math.sin(TAU * t / (rig.breathT || 3)) * (mo.alive ? 1 : 0);
@@ -1147,6 +1210,14 @@ CH.posedBounds = function (rig, M) {
 };
 
 // ───────────────────────── skin: vertices learn their bones, their flesh and their body coordinates ─────────────────────────
+// Which side of a mouth a point is on: +1 on the skull's side (roof, upper lip), -1 on the jaw's (floor, lower lip), 0 outside it.
+// The mouth is the wedge between the two lip planes, forward of its corner, plus a thin band outside each plane for the lips.
+CH.mouthSide = function (F, x, y, z) {
+  const dx = x - F.J[0], dy = y - F.J[1], dz = z - F.J[2], a = dx * F.nA[0] + dy * F.nA[1] + dz * F.nA[2], b = dx * F.nB[0] + dy * F.nB[1] + dz * F.nB[2];
+  const fa = dx * F.fA[0] + dy * F.fA[1] + dz * F.fA[2], fb = dx * F.fB[0] + dy * F.fB[1] + dz * F.fB[2], w = Math.abs(dx * F.Z[0] + dy * F.Z[1] + dz * F.Z[2]), m = F.L * .03;
+  if (Math.max(fa, fb) < F.xc || Math.max(fa, fb) > F.reach || w > F.hw || a > m || b < -m) return 0;
+  return a + b > 0 ? 1 : -1;
+};
 CH.skin = function (rig, m) {
   const P = rig.P, K0 = rig.K0, nP = rig.nP, meta = rig.meta, h = rig.h, V = m.pos.length / 3, lo = m.lo, hi = m.hi;
   const cs = h * 6, gx = Math.ceil((hi[0] - lo[0]) / cs) + 1, gy = Math.ceil((hi[1] - lo[1]) / cs) + 1, gz = Math.ceil((hi[2] - lo[2]) / cs) + 1, cells = new Array(gx * gy * gz);
@@ -1163,7 +1234,11 @@ CH.skin = function (rig, m) {
     let x = m.pos[v * 3], y = m.pos[v * 3 + 1], z = m.pos[v * 3 + 2];
     const cell = cells[Math.min(gx - 1, Math.floor((x - lo[0]) / cs)) + gx * (Math.min(gy - 1, Math.floor((y - lo[1]) / cs)) + gy * Math.min(gz - 1, Math.floor((z - lo[2]) / cs)))] || [];
     const nc = Math.min(256, cell.length);
-    for (let i = 0; i < nc; i++) { primEval(P, cell[i] * PS, x, y, z, K0); cx[i] = oD / oK; }
+    // Inside a mouth, the roof belongs to the skull and the floor to the jaw. If either surface also listened to the other's flesh it
+    // would be dragged across the gap, or thrown out through the face when the mouth shuts and the two overlap.
+    let ban = -1; for (const F of rig.faces || []) { const s = CH.mouthSide(F, x, y, z); if (s) ban = s > 0 ? F.jb : -2 - F.jb; }
+    const banned = pi => { if (ban === -1) return false; const b = meta[pi].b, jb = ban >= 0 ? ban : -2 - ban, isJaw = b[0] === jb && b[1] === jb, mixed = (b[0] === jb) !== (b[1] === jb); return mixed || (ban >= 0 ? isJaw : !isJaw); };
+    for (let i = 0; i < nc; i++) { primEval(P, cell[i] * PS, x, y, z, K0); cx[i] = oD / oK + (banned(cell[i]) ? 1e6 : 0); }
     // the 8 most influential primitives, kept in part order so the GPU can fold them the same way
     const sel = []; let xmin = 1e9; for (let i = 0; i < nc; i++) if (cx[i] < xmin) xmin = cx[i];
     for (let s = 0; s < 8; s++) { let bi = -1, bx = xmin + 10; for (let i = 0; i < nc; i++) if (cx[i] < bx && !sel.includes(i)) { bx = cx[i]; bi = i; } if (bi < 0) break; sel.push(bi); }
@@ -1175,7 +1250,7 @@ CH.skin = function (rig, m) {
     for (let i = 0; i < 8; i++) (i < 4 ? prA : prB)[v * 4 + (i & 3)] = i < n ? sid[i] : 65535;
     // re-evaluate every candidate at the final position
     let dOwn = 1e9, rOwn = 1, own = 0, xm2 = 1e9;
-    for (let i = 0; i < nc; i++) { const o = cell[i] * PS; primEval(P, o, x, y, z, K0); cd[i] = oD; ck[i] = oK / (K0 * P[o + 14]); cx[i] = oD / oK; chh[i] = oH; cu[i] = oBu; cv[i] = oBv; if (oD < dOwn) { dOwn = oD; rOwn = ck[i]; } if (cx[i] < xm2) { xm2 = cx[i]; own = i; } }
+    for (let i = 0; i < nc; i++) { const o = cell[i] * PS; primEval(P, o, x, y, z, K0); const bn = banned(cell[i]) ? 1e6 : 0; cd[i] = oD + bn; ck[i] = oK / (K0 * P[o + 14]); cx[i] = oD / oK + bn; chh[i] = oH; cu[i] = oBu; cv[i] = oBv; if (oD < dOwn) { dOwn = oD; rOwn = ck[i]; } if (cx[i] < xm2) { xm2 = cx[i]; own = i; } }
     let es = 0, s = 0, t = 0, fx = 0, fy = 0, fz = 0, fur = 0, ker = 0, mem = 0, fea = 0, eye = 0;
     for (let i = 0; i < nc; i++) {
       const pi = cell[i], mt = meta[pi], o = pi * PS, e = Math.exp(-Math.min(30, cx[i] - xm2));
@@ -1183,6 +1258,7 @@ CH.skin = function (rig, m) {
       const w = Math.exp(-Math.max(0, cd[i] - dOwn) / (TAUW * Math.min(ck[i], rOwn)));
       if (w > .004) {
         if (P[o + 15] > .5) { const ws = [1 - cu[i] - cv[i], cu[i], cv[i]]; for (let q = 0; q < 3; q++) { const b = mt.b[q], ww = w * ws[q]; if (bw[b] === 0) touched.push(b); if (ww > bw[b]) bw[b] = ww; } }
+        else if (mt.b[1] !== mt.b[0]) { const ws = [1 - chh[i], chh[i]]; for (let q = 0; q < 2; q++) { const b = mt.b[q], ww = w * ws[q]; if (bw[b] === 0) touched.push(b); if (ww > bw[b]) bw[b] = ww; } }   // a muscle strung between two bones
         else { const b = mt.b[0]; if (bw[b] === 0) touched.push(b); if (w > bw[b]) bw[b] = w; }
       }
     }
@@ -1910,8 +1986,27 @@ BASES.orca.body.head.eye.kind = 'lidded';
 // (0 = facing sideways, 90 = facing straight ahead; look = its tangent). Wolf 46.0 degrees, tiger 55.0, lion 53.3, with the rim tilted
 // 30 degrees upward as well (frontation 60.5 and 58.2; J. Anat. 234: 622, 2019, table 1; PMC6481418). Rabbit about 20, human 79.
 // The earlier 70 for the wolf came from confusing the axis of the socket with its rim, and turned the eye into the side of the muzzle.
-Object.assign(BASES.tiger.body.head.eye, { look: 1.43, tilt: 30, side: .5, fwd: .78, tall: .6, slant: 8 });
 Object.assign(BASES.wolf.body.head.eye, { look: 1.04, tilt: 28, side: .52, fwd: .74, tall: .46, slant: 14 });
+// ── The tiger's face, built on a skull. Fractions of head length (0.32 torso lengths = 38 cm, nose to the back of the skull).
+// From skull measurements of adult males (Mazak 2010 and others, table in PMC4640610): condylobasal length 288 mm and up, width
+// across the cheekbones 218 mm and up (about 0.68 of the greatest length), between the eye sockets 71 mm, nasal bones 105 mm,
+// upper canine 56 mm; a tiger-like skull in PMC3189913 gives the lower jaw 0.64 of the skull's length and the lower canine 0.72 of
+// the upper. From front-on photographs of tigers (AFHQ samples): eye centres 0.40 of the face width apart, each eye 0.12 of it
+// wide, nose pad 0.24, the white muzzle 0.49, and the eye line 0.42 of the way from the crown to the chin.
+BASES.tiger.body.neck.r = [.145, .1];
+BASES.tiger.body.head = { len: .32, r: .105, asp: 1, pitch: -8,
+  skull: { cran: { x0: .2, x1: .46, y: .075, r: .255, asp: .95 }, cheek: { xb: .3, xf: .65, y: -.03, zb: .27, zf: .215, r: .108 },
+    bridge: { x0: .46, y0: .15, x1: .9, y1: .045, r0: .115, r1: .078 }, brow: { x: .58, y: .175, z: .15, r: .048 },
+    muzzle: { x0: .62, x1: .88, y: -.05, r0: .14, r1: .122, asp: .84, lip: { x0: .66, x1: .87, z: .124, r: .046 } }, pad: { x: .865, y: -.085, z: .082, r: .088 }, nose: { x: .955, y: .0, r: .062 },
+    hinge: { x: .235, y: -.14, z: .21 }, seam: { x: .905, y: -.18 }, corner: .66, eyeX: .64,
+    jaw: { x0: .31, y0: -.215, x1: .8, y1: -.236, r0: .13, r1: .112, asp: .6, chin: { x: .815, y: -.25, r: .086 }, ramus: .085, lip: { x0: .66, x1: .85, z: .108, r: .042 } }, open: 26, gape: 62,
+    // teeth: [distance along the jaw, half-spacing, height, radius]; a cat has 3 incisors, 1 canine and 3 or 4 cheek teeth a side
+    teeth: { upper: { incisors: [[.895, .014, .034, .012], [.89, .04, .036, .012], [.878, .064, .044, .014]], canine: [.83, .112, .147, .033], cheek: [[.72, .135, .044, .03], [.655, .15, .056, .04], [.6, .158, .046, .03]] },
+      lower: { incisors: [[.875, .012, .028, .01], [.87, .034, .03, .01], [.86, .055, .034, .011]], canine: [.862, .088, .106, .028], cheek: [[.735, .118, .036, .026], [.675, .13, .046, .034], [.615, .138, .05, .036]] },
+      tongue: [.36, .8, .085, .034] },
+    paint: 'tiger' },
+  eye: { r: .0138, fwd: .64, up: .21, side: .435, look: 1.43, tilt: 30, tall: .5, slant: 11 },
+  ear: { type: 'round', len: .024, w: .034, out: .45, at: .25, up: .92, side: .74, back: .1 } };
 // A horse's eye is the widest point of its head: it stands on a bony ring at the side of the skull. Opening, cornea and pupil are all
 // horizontal ovals, the iris dark brown (Equine Ophthalmology, ch. 1).
 Object.assign(BASES.horse.body.head.eye, { r: .017, pupil: 'bar', rim: 1, tall: .52, fwd: .74, up: .36 }); BASES.horse.skin.eye = BASES.horse.skin.eye || '#6b3d1a';
@@ -2327,6 +2422,43 @@ const eyeGeom = e => {
   // otherwise the lids are the skin itself (cut in the body shader) and only the globe is drawn, just behind them
   return { ball: 1.3, lid: 0, back: (e.dip || 0) / e.r - .25 + .1 + 1.3, hole: 2.2, iris: .74, mode: 0, P: e.slit === 3 ? .95 : .6, cn: 1.8, uO: .875, set, cut: true };
 };
+// Teeth and tongue: rigid pieces, each carried by the skull (0) or the jaw (1).
+const VS_TOOTH = `#version 300 es
+precision highp float; layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aM;
+uniform mat4 uVP; uniform mat3 uTD[2]; uniform vec3 uTH[2], uTh[2]; out vec3 vW, vN, vRs, vM;
+void main() { int b = aM.x > .5 ? 1 : 0; vRs = aP; vM = aM; vW = uTH[b] + uTD[b] * (aP - uTh[b]); vN = uTD[b] * aN; gl_Position = uVP * vec4(vW, 1.); }`;
+const FS_TOOTH = `#version 300 es
+precision highp float; in vec3 vW, vN, vRs, vM; out vec4 o;
+uniform vec3 uCam, uSun, uSunC, uSkyC, uGndC, uJ, uCa, uCb; uniform vec4 uPl;   // uCa: the lower lip plane as the skull sees it; uCb: the upper one as the jaw sees it; uPl.x: how much light gets in
+vec3 tone(vec3 x) { x *= 1.05; return pow(clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(1. / 2.2)); }
+void main() {
+  vec3 d = vRs - uJ; if (uPl.y < .03 || (vM.x < .5 ? dot(d, uCa) < uPl.z : dot(d, uCb) > -uPl.z)) discard;   // whatever has passed the other lip is hidden behind it
+  vec3 N = normalize(vN), V = normalize(uCam - vW); if (dot(N, V) < 0.) N = -N;
+  bool tongue = vM.y > .5;
+  vec3 c = tongue ? vec3(.7, .29, .32) * (.82 + .18 * smoothstep(.0, .5, vM.z)) : mix(vec3(.55, .25, .26), mix(vec3(.8, .72, .5), vec3(.9, .87, .76), smoothstep(.15, .8, vM.z)), smoothstep(.05, .16, vM.z));   // gum at the root, ivory above, whiter toward the tip
+  float sh = uPl.x;
+  vec3 lit = c * (uSunC * max(dot(N, uSun), 0.) * .85 * sh + mix(uGndC, uSkyC, .5 + .5 * N.y) * (.3 + .45 * sh));
+  lit += uSunC * pow(max(dot(N, normalize(uSun + V)), 0.), tongue ? 30. : 70.) * (tongue ? .2 : .45) * sh;
+  o = vec4(tone(lit), 1.);
+}`;
+// The mesh for them, in rest space: each tooth a tapered, slightly curved peg with an oval section; the tongue a low dome on the jaw's floor.
+const toothMesh = rig => {
+  const V = [], I = [], ranges = [], TAU = Math.PI * 2, n3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const put = (p, jaw, kind, u) => { V.push(p[0], p[1], p[2], 0, 0, 0, jaw, kind, u); return V.length / 9 - 1; };
+  (rig.faces || []).forEach(F => { const i0 = I.length;
+    for (const t of rig.teeth) { if (t.hI !== F.hI) continue; const d = t.d; let a = [t.fw[0] - d[0] * (t.fw[0] * d[0] + t.fw[1] * d[1] + t.fw[2] * d[2]), t.fw[1] - d[1] * (t.fw[0] * d[0] + t.fw[1] * d[1] + t.fw[2] * d[2]), t.fw[2] - d[2] * (t.fw[0] * d[0] + t.fw[1] * d[1] + t.fw[2] * d[2])]; a = n3(a); const b = cr(d, a), nr = 7, ns = 8, v0 = V.length / 9;
+      for (let i = 0; i <= nr; i++) { const u = i / nr, pf = t.blade ? Math.pow(1 - Math.pow(u, 2.2), .9) * (1 - .25 * u) : Math.pow(1 - Math.pow(u, 1.5), .8), bend = t.curve * t.len * u * u;
+        for (let j = 0; j < ns; j++) { const an = j / ns * TAU, ca = Math.cos(an) * t.rx * pf + bend, cb = Math.sin(an) * t.rz * pf, h = t.len * u; put([t.p[0] + d[0] * h + a[0] * ca + b[0] * cb, t.p[1] + d[1] * h + a[1] * ca + b[1] * cb, t.p[2] + d[2] * h + a[2] * ca + b[2] * cb], t.lower, 0, u); } }
+      for (let i = 0; i < nr; i++) for (let j = 0; j < ns; j++) { const A = v0 + i * ns + j, B = v0 + i * ns + (j + 1) % ns, C = A + ns, D = B + ns; I.push(A, B, C, B, D, C); } }
+    if (F.tongue) { const T = F.tongue, nu = 14, nv = 9, v0 = V.length / 9;
+      for (let i = 0; i <= nu; i++) { const u = i / nu, f = T.from + (T.to - T.from) * u, tipK = u > .7 ? Math.sqrt(Math.max(0, 1 - Math.pow((u - .7) / .3, 2))) : 1, w = T.w * (.8 + .2 * Math.min(1, u * 3)) * Math.max(.04, tipK), th = T.lift * (.75 + .25 * Math.sin(u * 2.4)) * (.35 + .65 * Math.max(.05, tipK));
+        for (let j = 0; j <= nv; j++) { const v = j / nv * 2 - 1, y = th * (Math.sqrt(Math.max(0, 1 - v * v)) - .22 * Math.exp(-v * v * 14)) - F.L * .012, z = v * w; put([F.J[0] + F.fB[0] * f + F.nB[0] * y + F.Z[0] * z, F.J[1] + F.fB[1] * f + F.nB[1] * y + F.Z[1] * z, F.J[2] + F.fB[2] * f + F.nB[2] * y + F.Z[2] * z], 1, 1, u); } }
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const A = v0 + i * (nv + 1) + j, B = A + 1, C = A + nv + 1, D = C + 1; I.push(A, C, B, B, C, D); } }
+    ranges.push([i0, I.length - i0]); });
+  for (let k = 0; k < I.length; k += 3) { const A = I[k] * 9, B = I[k + 1] * 9, C = I[k + 2] * 9, n = cr([V[B] - V[A], V[B + 1] - V[A + 1], V[B + 2] - V[A + 2]], [V[C] - V[A], V[C + 1] - V[A + 1], V[C + 2] - V[A + 2]]); for (const q of [A, B, C]) { V[q + 3] += n[0]; V[q + 4] += n[1]; V[q + 5] += n[2]; } }
+  for (let q = 0; q < V.length; q += 9) { const n = n3([V[q + 3], V[q + 4], V[q + 5]]); V[q + 3] = n[0]; V[q + 4] = n[1]; V[q + 5] = n[2]; }
+  return { V: new Float32Array(V), I: new Uint16Array(I), ranges };
+};
 const FS_GEN = `#version 300 es
 precision highp float; precision highp int; out vec4 o; uniform float uZ, uN; uniform int uKind;
 ${HASH}
@@ -2351,6 +2483,8 @@ uniform int uSurf, uSurf2, uPat, uDebug, uNEye, uNSpot, uNMou, uGrain, uWater;
 uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
 uniform float uPhase, uTime, uShell, uGirth, uBodyN, uLimbN, uSH, uST, uSeg, uFurDen, uEyeGlow, uAlpha, uShadowOn, uWaveN;
 uniform vec4 uEyeC[8], uEyeD[8], uEyeU[8], uEyeS[8], uSpot[8], uMouP[4], uMouN[4], uMouA[4];
+uniform vec4 uMthJ, uMthA, uMthB, uMthF, uMthG, uMthP; uniform vec3 uMthZ;
+uniform vec3 uFaceO, uFaceX, uFaceY; uniform vec4 uFaceK, uFaceE, uNoseP, uPadP;   // a painted face: its frame, head length, where the eye, ear, nose and whisker pad are   // a mouth: hinge + head length, the two lip planes, its corner, reach and width
 uniform vec4 uEyeG[8], uEyeT[8]; uniform vec3 uEyeI; uniform mat3 uEyeM[8];   // the living eye: gaze + ball radius, lid shape, iris colour, head rotation
 ${NOISE}
 float pattern(vec3 q, float ax, float dv, out float m2) {
@@ -2437,6 +2571,50 @@ void main() {
   if (uCb.a > 0.) col = mix(col, uCb.rgb, (1. - smoothstep(.22, .45, furL)) * (1. - vMisc.x));
   float pts = max(limb * smoothstep(.42, .7, t) * step(3.5, reg) * step(reg, 5.5), smoothstep(1.5, 2.4, furL));
   col = mix(col, uC2.rgb, uPoints * pts);
+  // ── the face. A cat's markings follow its skull: white on the whisker pads, chin, lower cheeks and over the eyes; dark arcs centred
+  // on the nose, which cross the forehead as bars and run down the cheeks; a row of spots where each whisker grows; a bare nose.
+  float bare = 0.;
+  if (uFaceK.y > 0. && reg > 1.5 && reg < 2.5) {
+    vec3 fp = (vR - uFaceO) / uFaceK.y; float fx = dot(fp, uFaceX), fy = dot(fp, uFaceY), az = abs(dot(fp, uMthZ)), n1 = vnoise(fp * 9.), n2 = vnoise(fp * 23. + 5.);
+    vec3 pf = vec3(fx, fy, az), e = vec3(uFaceK.z, uFaceK.w, uFaceE.x); float below = dot(vR - uMthJ.xyz, uMthB.xyz) / uFaceK.y;
+    float ny0 = dot(uNoseP.xyz - uFaceO, uFaceY) / uFaceK.y, wPad = 1. - smoothstep(uPadP.w * 1.05, uPadP.w * 1.5, length((pf - uPadP.xyz) * vec3(1., 1.1, 1.)) + (n1 - .5) * .04);
+    wPad = max(wPad, smoothstep(uPadP.x - uPadP.w * 1.3, uPadP.x - uPadP.w * .7, fx) * smoothstep(ny0 + .035, ny0 - .02, fy + (n1 - .5) * .03) * (1. - smoothstep(uPadP.z + uPadP.w * .9, uPadP.z + uPadP.w * 1.4, az)));   // and the whole front of the muzzle below the top of the nose
+    float wJaw = smoothstep(.0, -.04, below) * smoothstep(.3, .5, fx);
+    float wChk = max(smoothstep(-.03, -.14, fy + (n1 - .5) * .06), .8 * smoothstep(.04, -.07, fy + (n1 - .5) * .08) * smoothstep(.12, .2, az)) * (1. - smoothstep(.74, .86, fx)) * smoothstep(.12, .3, fx);   // under the jaw line, and the cheeks below the eyes
+    vec3 db = (pf - (e + vec3(-.01, .06, .0))) / vec3(1.3, .75, 1.5); float wBrow = 1. - smoothstep(.028, .055, length(db) + (n2 - .5) * .025), wTear = 1. - smoothstep(.025, .055, length(pf - (e + vec3(.035, -.065, -.02))));
+    float white = max(max(wPad, wJaw), max(wChk, max(wBrow * .8, wTear * .7)));
+    vec3 fc = mix(mix(col, uC0.rgb, uFaceE.w) * (1. - .22 * smoothstep(.5, .9, fx) * (1. - smoothstep(.05, .14, az))), uC1.rgb, white);   // a spotted or plain cat keeps its coat on the head; a striped one gets its own face marks
+    // arcs centred on the tip of the nose: fine bars across the forehead from the brow upward, broader lines down the cheeks, nothing
+    // on the bridge of the nose or the muzzle
+    float rho = length(vec3(fx - .95, (fy + .05) * 1.05, az * .9)) + (n1 - .5) * .1, ang = atan(az, fy + .05);
+    float fq = mix(15., 24., smoothstep(.2, .1, az)), bd = abs(fract(rho * fq) - .5) * 2., st = 1. - smoothstep(.24, .46, bd + (n2 - .5) * .34);
+    st *= smoothstep(.2, .36, vnoise(vec3(ang * 6., floor(rho * fq) * 3.7, 1.)));                                                   // broken into short marks
+    float wh = max(smoothstep(.3, .36, rho) * smoothstep(.1, .15, fy) * (1. - wBrow * .6), smoothstep(.36, .44, rho) * smoothstep(.15, .21, az) * (1. - smoothstep(.6, .68, fx))) * (1. - wPad) * (1. - .75 * smoothstep(.0, -.05, below));
+    fc = mix(fc, uC2.rgb, st * wh * uFaceE.w);
+    { // the dark line that runs from the inner corner of each eye down beside the nose, and the one that trails back from the outer corner
+      vec3 a0 = e + vec3(.03, -.02, -.035), a1 = vec3(uPadP.x - .06, uPadP.y + .13, uPadP.z * .6), ab = a1 - a0; float h = clamp(dot(pf - a0, ab) / dot(ab, ab), 0., 1.), d1 = length(pf - a0 - ab * h);
+      vec3 c0 = e + vec3(-.035, .0, .035), c1 = e + vec3(-.13, -.03, .1), cd = c1 - c0; float h2 = clamp(dot(pf - c0, cd) / dot(cd, cd), 0., 1.), d2 = length(pf - c0 - cd * h2);
+      fc = mix(fc, uC2.rgb, max((1. - smoothstep(.006, .016, d1)) * (1. - .5 * h), (1. - smoothstep(.007, .018, d2)) * (1. - .4 * h2)) * .9 * uFaceE.w); }
+    if (uMthP.z > 0.) { float de = length(pf - vec3(uFaceE.y, uFaceE.z, uFaceK.x)), er = uMthP.z;   // ears: pale inside, dark at the rim
+      fc = mix(fc, uC1.rgb * .85, (1. - smoothstep(er * .5, er * .75, de)) * .85); fc = mix(fc, uC2.rgb, smoothstep(er * .6, er * .85, de) * (1. - smoothstep(er * 1.2, er * 1.45, de)) * .8); }
+    // a few rows of dark spots on each pad, one where each whisker grows
+    vec2 g = vec2(fx * 28., (fy - uPadP.y) * 30. + .5); float row = floor(g.y); g.x += .5 * mod(row, 2.);
+    float spot = (1. - smoothstep(.1, .17, length(fract(g) - .5))) * wPad * smoothstep(.03, .055, az) * step(abs(row), 1.6) * step(abs(fx - uPadP.x + uPadP.w * .1), uPadP.w * .62) * step(.0, below);
+    fc = mix(fc, uC2.rgb + .015, spot * .9);
+    // the nose: a bare pad on the front of it, widest at the top and narrowing to the cleft of the lip, dark at its rim
+    vec3 dq = (vR - uNoseP.xyz) / uNoseP.w; float qx = dot(dq, uFaceX), qy = dot(dq, uFaceY), qz = abs(dot(dq, uMthZ)), wd = .95 - .5 * clamp(.2 - qy, 0., 1.), dn = max(qz / wd, max((qy - .1) / .42, (-qy - .35) / .5));
+    float np = (1. - smoothstep(.9, 1., dn)) * smoothstep(.05, .2, qx); fc = mix(fc, mix(vec3(.46, .25, .25), vec3(.07, .04, .04), smoothstep(.6, .95, dn)), np); bare = np;
+    float ph = (1. - smoothstep(.006, .014, az)) * smoothstep(.86, .9, fx) * step(qy, -.6) * step(.0, below);   // the cleft under the nose
+    fc = mix(fc, vec3(.04, .03, .03), ph * .85);
+    col = mix(col, fc, smoothstep(.06, .2, fx)); }
+  // ── the mouth: between the two lip planes the skin is bare. Dark lips along the edges, wet pink inside, darker toward the throat.
+  if (uMthG.w > .5 && reg > 1.5 && reg < 2.5) { vec3 dm = vR - uMthJ.xyz; float a = dot(dm, uMthA.xyz), b = dot(dm, uMthB.xyz), fw = max(dot(dm, uMthF.xyz), dot(dm, uMthG.xyz)), wz = abs(dot(dm, uMthZ)), band = uMthJ.w * .017;
+    if (fw > uMthA.w && fw < uMthB.w && wz < uMthF.w && a < band && b > -band) {
+      float inw = smoothstep(0., band * .3, -a) * smoothstep(0., band * .3, b) * (1. - smoothstep(uMthP.x - band * .4, uMthP.x, wz)) * (1. - smoothstep(uMthP.y - band * .4, uMthP.y, fw));
+      float deep = clamp((uMthP.y - fw) / max(uMthP.y - uMthA.w, 1e-5), 0., 1.), edge = 1. - smoothstep(band * .55, band, max(a, -b));
+      vec3 lin = mix(vec3(.6, .27, .28), vec3(.16, .045, .05), deep * deep) * (.85 + .3 * vnoise(vR / uMthJ.w * 40.));
+      col = mix(col, mix(vec3(.03, .022, .022), lin, inw), edge); bare = max(bare, edge); } }
+  if (uShell > 0. && bare > .35) discard;
   // ── grain: evaluated per rigid frame and cross-faded, so it cannot stretch
 #ifdef FUR
   vec2 mc = vec2(.5, 1.);   // a strand is its own grain
@@ -2446,6 +2624,7 @@ void main() {
   float hgt = mc.x; col *= mc.y;
   float rough = surf == 4 ? .16 : surf == 5 ? .12 : surf == 2 ? .34 : surf == 6 ? .85 : surf == 3 ? .5 : surf == 0 ? .62 : .6;
   rough = mix(rough, rough * .45, uGloss * .6); float spec0 = .04 + .05 * uGloss, wrap = surf == 4 || surf == 6 ? 0. : .28, emis = 0.;
+  rough = mix(rough, .3, bare); spec0 = mix(spec0, .07, bare);
   if (surf == 4 && uSeg > 0. && reg < 3.5) { float g = abs(fract(s * uSeg) - .5) * 2.; float gr = smoothstep(.0, .1, g); col *= .55 + .45 * gr; hgt *= gr; }
 #if !defined(LITE) && !defined(FUR)
   if (surf == 6 && uCracks > 0.) { vec3 id; vec2 f = voro(q * 1.1, id); emis += (1. - smoothstep(0., .028, f.y - f.x)) * uCracks * (.4 + .6 * vnoise(q * 1.7 + uTime * .2)); }
@@ -2592,6 +2771,7 @@ CH.createRenderer = function (canvas, opt) {
   let pFur = null; const furProg = () => pFur || (pFur = prog(V(VS_BODY), V(FS_BODY).replace('#version 300 es\n', '#version 300 es\n#define FUR\n')));
   const pBody = prog(V(VS_BODY), V(FS_BODY)), pMain = pBody, pDepth = prog(V(VS_BODY), FS_DEPTH), pGround = prog(VS_GROUND, FS_GROUND), pSky = prog(VS_SKY, FS_SKY), pLine = prog(VS_LINE, FS_LINE), pDust = prog(VS_DUST, FS_DUST);
   const pEye = prog(VS_EYE, FS_EYE), ball = gl.createVertexArray(); let ballN = 0;
+  const pTooth = prog(VS_TOOTH, FS_TOOTH), toothVao = gl.createVertexArray(), toothVB = gl.createBuffer(), toothIB = gl.createBuffer(); let tooth = null;
   { const P = [], I = [], A = 16, B = 10; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const th = Math.PI * j / B, ph = 2 * Math.PI * i / A; P.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)); }
     for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; I.push(a, a + 1, b, a + 1, b + 1, b); } ballN = I.length;
     gl.bindVertexArray(ball); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
@@ -2668,6 +2848,14 @@ CH.createRenderer = function (canvas, opt) {
       if (G && G.cut) { const b = rig.bones[e.bone], hd = [b.tail[0] - b.head[0], b.tail[1] - b.head[1], b.tail[2] - b.head[2]], u = e.up, d = e.dir, rt = [u[1] * d[2] - u[2] * d[1], u[2] * d[0] - u[0] * d[2], u[0] * d[1] - u[1] * d[0]];   // which way along the eye is the nose: the inner corner
         R.skin.eyeT.set([G.round ? -1 : e.tall ?? .5, Math.tan((e.slant ?? 0) * Math.PI / 180), rt[0] * hd[0] + rt[1] * hd[1] + rt[2] * hd[2] > 0 ? -1 : 1, G.P], i * 4); } }); R.skin.nEye = ey.length;
     R.skin.eyes = ey.slice(0, 8); R.skin.eyeRGB = lin(sk.eye || ({ fur: '#3b2616', hide: '#3b2616', chitin: '#15100c' })[sk.surface] || '#c8922e');   /* unspecified: dark in mammals and arthropods, amber otherwise */ R.skin.lidRGB = lin(sk.head || sk.base || '#777777'); R.skin.lidRGB2 = lin(sk.pat || sk.base || '#777777'); R.skin.eyeGlowK = (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0;
+    { const F = rig.faces && rig.faces[0], Z4 = [0, 0, 0, 0];   // the mouth, for the body shader: static, in rest space
+      Object.assign(R.skin, F ? { MthJ: [...F.J, F.L], MthA: [...F.nA, F.xc], MthB: [...F.nB, F.reach], MthF: [...F.fA, F.hw], MthG: [...F.fB, 1], MthP: [F.hwIn, F.fIn, F.paint && F.ear ? F.ear[3] : 0, 0], MthZ: F.Z.slice() } : { MthJ: Z4, MthA: Z4, MthB: Z4, MthF: Z4, MthG: Z4, MthP: Z4, MthZ: [0, 0, 1] });
+      { const P = F && F.paint, Z3 = [0, 0, 0], fc = c => { const d = [c[0] - F.O[0], c[1] - F.O[1], c[2] - F.O[2]]; return [(d[0] * F.X[0] + d[1] * F.X[1] + d[2] * F.X[2]) / F.L, (d[0] * F.Y[0] + d[1] * F.Y[1] + d[2] * F.Y[2]) / F.L, Math.abs(d[0] * F.Z[0] + d[1] * F.Z[1] + d[2] * F.Z[2]) / F.L]; };
+        const e0 = P && rig.eyes.find(e => e.bone === F.hb), ef = e0 ? fc(e0.c) : [.6, .07, .14], pc = P && F.pad ? [...fc(F.pad), F.pad[3] / F.L] : [0, 0, 0, .1]; if (P && F.pad) pc[2] = F.pad[4] / F.L;
+        Object.assign(R.skin, P ? { FaceO: F.O, FaceX: F.X, FaceY: F.Y, FaceK: [F.ear ? F.ear[2] : 0, F.L, ef[0], ef[1]], FaceE: [ef[2], F.ear ? F.ear[0] : 0, F.ear ? F.ear[1] : 0, sk.pattern === 'stripes' ? (sk.contrast ?? 1) : 0],   /* bars and eye lines only on a striped cat */ NoseP: F.nose, PadP: pc } : { FaceO: Z3, FaceX: [1, 0, 0], FaceY: [0, 1, 0], FaceK: Z4, FaceE: Z4, NoseP: [0, 0, 0, 1], PadP: [0, 0, 0, 1] }); }
+      const tm = F ? toothMesh(rig) : null; tooth = null;
+      if (tm && tm.I.length) { gl.bindVertexArray(toothVao); gl.bindBuffer(gl.ARRAY_BUFFER, toothVB); gl.bufferData(gl.ARRAY_BUFFER, tm.V, gl.STATIC_DRAW); for (let k = 0; k < 3; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 3, gl.FLOAT, false, 36, k * 12); }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, toothIB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tm.I, gl.STATIC_DRAW); gl.bindVertexArray(null); tooth = tm; } }
     R.skin.spot = new Float32Array(32); spn.forEach((e, i) => R.skin.spot.set([...e.c, e.r], i * 4)); R.skin.nSpot = spn.length;
     R.skin.mouP = new Float32Array(16); R.skin.mouN = new Float32Array(16); R.skin.mouA = new Float32Array(16); mo.forEach((e, i) => { R.skin.mouP.set([...e.p, e.from], i * 4); R.skin.mouN.set([...e.n, e.to], i * 4); R.skin.mouA.set([...e.ax, g * .045], i * 4); }); R.skin.nMou = mo.length;
   };
@@ -2767,6 +2955,14 @@ CH.createRenderer = function (canvas, opt) {
         if (K.lid) { gl.uniform4f(pEye.u.uC, cx, cy, cz, e.r * K.lid); gl.uniform4f(pEye.u.uL, sk.lidRGB[0], sk.lidRGB[1], sk.lidRGB[2], K.mode === 4 ? 2 : 1); gl.drawElements(gl.TRIANGLES, ballN, gl.UNSIGNED_SHORT, 0); } });
       gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);   // later passes expect the body's own buffers
     }
+    if (dbg < 2 && tooth && cur.rig.D && cur.rig.faces) { const rig = cur.rig;   // teeth and tongue, each riding on the skull or the jaw
+      gl.useProgram(pTooth.p); gl.uniformMatrix4fv(pTooth.u.uVP, false, VP); set(pTooth, light); gl.bindVertexArray(toothVao); gl.disable(gl.CULL_FACE);
+      rig.faces.forEach((F, i) => { const Dh = rig.D[F.hb], Dj = rig.D[F.jb]; if (!Dh || !Dj || !tooth.ranges[i]) return; const rel = m3mul(m3t(Dh), Dj), cb = m3v(rel, F.nB), g = Math.acos(clamp(cb[0] * F.nA[0] + cb[1] * F.nA[1] + cb[2] * F.nA[2], -1, 1));   // how far the mouth is open now
+        gl.uniformMatrix3fv(pTooth.u.uTD, false, new Float32Array([...Dh, ...Dj])); gl.uniform3fv(pTooth.u.uTH, new Float32Array([...rig.Hd[F.hb], ...rig.Hd[F.jb]])); gl.uniform3fv(pTooth.u.uTh, new Float32Array([...rig.bones[F.hb].head, ...rig.bones[F.jb].head]));
+        gl.uniform3fv(pTooth.u.uJ, F.J); gl.uniform3fv(pTooth.u.uCa, cb); gl.uniform3fv(pTooth.u.uCb, m3v(m3t(rel), F.nA)); gl.uniform4f(pTooth.u.uPl, clamp(.25 + g * 1.6, .25, 1), g, F.L * .012, 0);
+        gl.drawElements(gl.TRIANGLES, tooth.ranges[i][1], gl.UNSIGNED_SHORT, tooth.ranges[i][0] * 2); });
+      gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);
+    }
     if (dbg === 0 && sk.furLen > 0 && R.shells > 0) { const F = furProg(); bindBody(0, common, light, { Phase: st.phase, Time: st.time, Alpha: 1, Bake: 0 }, water, F); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);   /* outward faces only: the far side is hidden behind the body anyway */ for (let i = 1; i <= R.shells; i++) drawBody(F, VP, i / R.shells); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.useProgram(pBody.p); }
     gl.disable(gl.BLEND);
     if (R.wire && !ghost) { gl.bindVertexArray(cur.wv); set(pBody, { Alpha: .5 }); seti(pBody, { Debug: 1 }); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_ALPHA); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); set(pBody, { VP, Shell: 0 }); gl.drawElements(gl.LINES, cur.nLine, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.BLEND); }
@@ -2836,6 +3032,7 @@ CH.startApp = function (saved) {
     R.setSkin(g.skin, rig);
     const mKey = key + JSON.stringify(g.motion) + (g.motion.gait === 'fly' || g.body.gait === 'fly' ? rig.density : ''), moved = mKey !== S.motionKey;
     if (moved) { S.motionKey = mKey; S.M = CH.makeMotion(rig, Object.assign({}, g.motion)); }
+    $('#mouth-row').hidden = !(rig.faces && rig.faces.length);
     R.env = (S.M.mode === 'swim' || S.M.mode === 'jet') && g.body.habitat ? 'water' : g.body.habitat === 'water' ? 'water' : 'land';
     const unit = [1e-3, 1e-2, .1, 1, 10].map(u => u / rig.scale), gsz = unit.find(u => u > R.skin.Girth * 1.2) || unit[4]; R.grid = gsz; S.gridM = gsz * rig.scale;
     if (moved) { R.feet = []; S.prevContact = []; }
@@ -2949,6 +3146,8 @@ CH.startApp = function (saved) {
   $('#s-surface').onchange = e => setSkin('surface', e.target.value); $('#s-pattern').onchange = e => setSkin('pattern', e.target.value);
   for (const k of ['base', 'belly', 'pat', 'eye', 'keratin', 'glowC']) $('#c-' + k).oninput = e => setSkin(k, e.target.value);
   $('#m-gait').onchange = e => { S.spec.motion = S.spec.motion || {}; S.spec.motion.gait = e.target.value; apply(); };
+  $('#mouth-row').append(slider('m-jaw', 'Hold mouth open', 0, 1, .01, v => { S.jawSet = v > .01 ? v : null; })); $('#m-jaw').value = 0;
+  $('#roar').onclick = () => { S.jawSet = null; $('#m-jaw').value = 0; $('#m-jaw').nextElementSibling.textContent = ''; S.roarAt = S.time; if (!S.playing) $('#play').click(); };
   $('#torture').onclick = () => { S.spec.motion = Object.assign({}, S.spec.motion, { gait: S.M.name === 'contort' ? 'auto' : 'contort' }); apply(); };
   $$('#steppers button').forEach(b => b.onclick = () => { const k = b.dataset.k, d = +b.dataset.d; S.spec.add = S.spec.add || {}; if (k === 'legs') { const n = S.rig.limbs.filter(l => l.kind === 'leg').length; S.spec.add.legs = clamp((Math.round(n / 2) + d) * 2, 2, 44); } else S.spec.add.heads = clamp((S.g.body.heads || 1) + d, 1, 5); later(150); });
   $$('#toggles button').forEach(b => b.onclick = () => { const k = b.dataset.k, a = S.spec.add = S.spec.add || {}, on = b.getAttribute('aria-pressed') === 'true';
@@ -3012,6 +3211,7 @@ CH.startApp = function (saved) {
     const dt = Math.min(typed ? .13 : .05, (now - last) / 1000); last = now; if (!S.rig || !S.M || document.hidden || S.lost) return;
     const M = S.M, auto = Math.min(1, 2.2 * M.T), ts = (S.speed || auto) * (S.playing ? 1 : 0);
     S.phase = frac(S.phase + dt * ts / M.T); S.time += dt * (S.playing ? Math.max(ts, .35) : 0);
+    M.jawSet = S.jawSet; M.roarAt = S.roarAt;   // the mouth is the user's to hold open or to throw a roar with
     M.pose(S.phase, S.time);
     R.off[0] += M.dir[0] * M.v * dt * ts; R.off[1] += M.dir[2] * M.v * dt * ts;
     const legs = S.rig.limbs; let li = 0;

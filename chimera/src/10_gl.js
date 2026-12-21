@@ -213,6 +213,43 @@ const eyeGeom = e => {
   // otherwise the lids are the skin itself (cut in the body shader) and only the globe is drawn, just behind them
   return { ball: 1.3, lid: 0, back: (e.dip || 0) / e.r - .25 + .1 + 1.3, hole: 2.2, iris: .74, mode: 0, P: e.slit === 3 ? .95 : .6, cn: 1.8, uO: .875, set, cut: true };
 };
+// Teeth and tongue: rigid pieces, each carried by the skull (0) or the jaw (1).
+const VS_TOOTH = `#version 300 es
+precision highp float; layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aM;
+uniform mat4 uVP; uniform mat3 uTD[2]; uniform vec3 uTH[2], uTh[2]; out vec3 vW, vN, vRs, vM;
+void main() { int b = aM.x > .5 ? 1 : 0; vRs = aP; vM = aM; vW = uTH[b] + uTD[b] * (aP - uTh[b]); vN = uTD[b] * aN; gl_Position = uVP * vec4(vW, 1.); }`;
+const FS_TOOTH = `#version 300 es
+precision highp float; in vec3 vW, vN, vRs, vM; out vec4 o;
+uniform vec3 uCam, uSun, uSunC, uSkyC, uGndC, uJ, uCa, uCb; uniform vec4 uPl;   // uCa: the lower lip plane as the skull sees it; uCb: the upper one as the jaw sees it; uPl.x: how much light gets in
+vec3 tone(vec3 x) { x *= 1.05; return pow(clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(1. / 2.2)); }
+void main() {
+  vec3 d = vRs - uJ; if (uPl.y < .03 || (vM.x < .5 ? dot(d, uCa) < uPl.z : dot(d, uCb) > -uPl.z)) discard;   // whatever has passed the other lip is hidden behind it
+  vec3 N = normalize(vN), V = normalize(uCam - vW); if (dot(N, V) < 0.) N = -N;
+  bool tongue = vM.y > .5;
+  vec3 c = tongue ? vec3(.7, .29, .32) * (.82 + .18 * smoothstep(.0, .5, vM.z)) : mix(vec3(.55, .25, .26), mix(vec3(.8, .72, .5), vec3(.9, .87, .76), smoothstep(.15, .8, vM.z)), smoothstep(.05, .16, vM.z));   // gum at the root, ivory above, whiter toward the tip
+  float sh = uPl.x;
+  vec3 lit = c * (uSunC * max(dot(N, uSun), 0.) * .85 * sh + mix(uGndC, uSkyC, .5 + .5 * N.y) * (.3 + .45 * sh));
+  lit += uSunC * pow(max(dot(N, normalize(uSun + V)), 0.), tongue ? 30. : 70.) * (tongue ? .2 : .45) * sh;
+  o = vec4(tone(lit), 1.);
+}`;
+// The mesh for them, in rest space: each tooth a tapered, slightly curved peg with an oval section; the tongue a low dome on the jaw's floor.
+const toothMesh = rig => {
+  const V = [], I = [], ranges = [], TAU = Math.PI * 2, n3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const put = (p, jaw, kind, u) => { V.push(p[0], p[1], p[2], 0, 0, 0, jaw, kind, u); return V.length / 9 - 1; };
+  (rig.faces || []).forEach(F => { const i0 = I.length;
+    for (const t of rig.teeth) { if (t.hI !== F.hI) continue; const d = t.d; let a = [t.fw[0] - d[0] * (t.fw[0] * d[0] + t.fw[1] * d[1] + t.fw[2] * d[2]), t.fw[1] - d[1] * (t.fw[0] * d[0] + t.fw[1] * d[1] + t.fw[2] * d[2]), t.fw[2] - d[2] * (t.fw[0] * d[0] + t.fw[1] * d[1] + t.fw[2] * d[2])]; a = n3(a); const b = cr(d, a), nr = 7, ns = 8, v0 = V.length / 9;
+      for (let i = 0; i <= nr; i++) { const u = i / nr, pf = t.blade ? Math.pow(1 - Math.pow(u, 2.2), .9) * (1 - .25 * u) : Math.pow(1 - Math.pow(u, 1.5), .8), bend = t.curve * t.len * u * u;
+        for (let j = 0; j < ns; j++) { const an = j / ns * TAU, ca = Math.cos(an) * t.rx * pf + bend, cb = Math.sin(an) * t.rz * pf, h = t.len * u; put([t.p[0] + d[0] * h + a[0] * ca + b[0] * cb, t.p[1] + d[1] * h + a[1] * ca + b[1] * cb, t.p[2] + d[2] * h + a[2] * ca + b[2] * cb], t.lower, 0, u); } }
+      for (let i = 0; i < nr; i++) for (let j = 0; j < ns; j++) { const A = v0 + i * ns + j, B = v0 + i * ns + (j + 1) % ns, C = A + ns, D = B + ns; I.push(A, B, C, B, D, C); } }
+    if (F.tongue) { const T = F.tongue, nu = 14, nv = 9, v0 = V.length / 9;
+      for (let i = 0; i <= nu; i++) { const u = i / nu, f = T.from + (T.to - T.from) * u, tipK = u > .7 ? Math.sqrt(Math.max(0, 1 - Math.pow((u - .7) / .3, 2))) : 1, w = T.w * (.8 + .2 * Math.min(1, u * 3)) * Math.max(.04, tipK), th = T.lift * (.75 + .25 * Math.sin(u * 2.4)) * (.35 + .65 * Math.max(.05, tipK));
+        for (let j = 0; j <= nv; j++) { const v = j / nv * 2 - 1, y = th * (Math.sqrt(Math.max(0, 1 - v * v)) - .22 * Math.exp(-v * v * 14)) - F.L * .012, z = v * w; put([F.J[0] + F.fB[0] * f + F.nB[0] * y + F.Z[0] * z, F.J[1] + F.fB[1] * f + F.nB[1] * y + F.Z[1] * z, F.J[2] + F.fB[2] * f + F.nB[2] * y + F.Z[2] * z], 1, 1, u); } }
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const A = v0 + i * (nv + 1) + j, B = A + 1, C = A + nv + 1, D = C + 1; I.push(A, C, B, B, C, D); } }
+    ranges.push([i0, I.length - i0]); });
+  for (let k = 0; k < I.length; k += 3) { const A = I[k] * 9, B = I[k + 1] * 9, C = I[k + 2] * 9, n = cr([V[B] - V[A], V[B + 1] - V[A + 1], V[B + 2] - V[A + 2]], [V[C] - V[A], V[C + 1] - V[A + 1], V[C + 2] - V[A + 2]]); for (const q of [A, B, C]) { V[q + 3] += n[0]; V[q + 4] += n[1]; V[q + 5] += n[2]; } }
+  for (let q = 0; q < V.length; q += 9) { const n = n3([V[q + 3], V[q + 4], V[q + 5]]); V[q + 3] = n[0]; V[q + 4] = n[1]; V[q + 5] = n[2]; }
+  return { V: new Float32Array(V), I: new Uint16Array(I), ranges };
+};
 const FS_GEN = `#version 300 es
 precision highp float; precision highp int; out vec4 o; uniform float uZ, uN; uniform int uKind;
 ${HASH}
@@ -237,6 +274,8 @@ uniform int uSurf, uSurf2, uPat, uDebug, uNEye, uNSpot, uNMou, uGrain, uWater;
 uniform float uSplit, uPScale, uPCon, uPWarp, uCounter, uSharp, uPoints, uLimbOnly, uTailRings, uGloss, uBump, uWrinkle, uIrid, uGlow, uPulse, uCracks;
 uniform float uPhase, uTime, uShell, uGirth, uBodyN, uLimbN, uSH, uST, uSeg, uFurDen, uEyeGlow, uAlpha, uShadowOn, uWaveN;
 uniform vec4 uEyeC[8], uEyeD[8], uEyeU[8], uEyeS[8], uSpot[8], uMouP[4], uMouN[4], uMouA[4];
+uniform vec4 uMthJ, uMthA, uMthB, uMthF, uMthG, uMthP; uniform vec3 uMthZ;
+uniform vec3 uFaceO, uFaceX, uFaceY; uniform vec4 uFaceK, uFaceE, uNoseP, uPadP;   // a painted face: its frame, head length, where the eye, ear, nose and whisker pad are   // a mouth: hinge + head length, the two lip planes, its corner, reach and width
 uniform vec4 uEyeG[8], uEyeT[8]; uniform vec3 uEyeI; uniform mat3 uEyeM[8];   // the living eye: gaze + ball radius, lid shape, iris colour, head rotation
 ${NOISE}
 float pattern(vec3 q, float ax, float dv, out float m2) {
@@ -323,6 +362,50 @@ void main() {
   if (uCb.a > 0.) col = mix(col, uCb.rgb, (1. - smoothstep(.22, .45, furL)) * (1. - vMisc.x));
   float pts = max(limb * smoothstep(.42, .7, t) * step(3.5, reg) * step(reg, 5.5), smoothstep(1.5, 2.4, furL));
   col = mix(col, uC2.rgb, uPoints * pts);
+  // ── the face. A cat's markings follow its skull: white on the whisker pads, chin, lower cheeks and over the eyes; dark arcs centred
+  // on the nose, which cross the forehead as bars and run down the cheeks; a row of spots where each whisker grows; a bare nose.
+  float bare = 0.;
+  if (uFaceK.y > 0. && reg > 1.5 && reg < 2.5) {
+    vec3 fp = (vR - uFaceO) / uFaceK.y; float fx = dot(fp, uFaceX), fy = dot(fp, uFaceY), az = abs(dot(fp, uMthZ)), n1 = vnoise(fp * 9.), n2 = vnoise(fp * 23. + 5.);
+    vec3 pf = vec3(fx, fy, az), e = vec3(uFaceK.z, uFaceK.w, uFaceE.x); float below = dot(vR - uMthJ.xyz, uMthB.xyz) / uFaceK.y;
+    float ny0 = dot(uNoseP.xyz - uFaceO, uFaceY) / uFaceK.y, wPad = 1. - smoothstep(uPadP.w * 1.05, uPadP.w * 1.5, length((pf - uPadP.xyz) * vec3(1., 1.1, 1.)) + (n1 - .5) * .04);
+    wPad = max(wPad, smoothstep(uPadP.x - uPadP.w * 1.3, uPadP.x - uPadP.w * .7, fx) * smoothstep(ny0 + .035, ny0 - .02, fy + (n1 - .5) * .03) * (1. - smoothstep(uPadP.z + uPadP.w * .9, uPadP.z + uPadP.w * 1.4, az)));   // and the whole front of the muzzle below the top of the nose
+    float wJaw = smoothstep(.0, -.04, below) * smoothstep(.3, .5, fx);
+    float wChk = max(smoothstep(-.03, -.14, fy + (n1 - .5) * .06), .8 * smoothstep(.04, -.07, fy + (n1 - .5) * .08) * smoothstep(.12, .2, az)) * (1. - smoothstep(.74, .86, fx)) * smoothstep(.12, .3, fx);   // under the jaw line, and the cheeks below the eyes
+    vec3 db = (pf - (e + vec3(-.01, .06, .0))) / vec3(1.3, .75, 1.5); float wBrow = 1. - smoothstep(.028, .055, length(db) + (n2 - .5) * .025), wTear = 1. - smoothstep(.025, .055, length(pf - (e + vec3(.035, -.065, -.02))));
+    float white = max(max(wPad, wJaw), max(wChk, max(wBrow * .8, wTear * .7)));
+    vec3 fc = mix(mix(col, uC0.rgb, uFaceE.w) * (1. - .22 * smoothstep(.5, .9, fx) * (1. - smoothstep(.05, .14, az))), uC1.rgb, white);   // a spotted or plain cat keeps its coat on the head; a striped one gets its own face marks
+    // arcs centred on the tip of the nose: fine bars across the forehead from the brow upward, broader lines down the cheeks, nothing
+    // on the bridge of the nose or the muzzle
+    float rho = length(vec3(fx - .95, (fy + .05) * 1.05, az * .9)) + (n1 - .5) * .1, ang = atan(az, fy + .05);
+    float fq = mix(15., 24., smoothstep(.2, .1, az)), bd = abs(fract(rho * fq) - .5) * 2., st = 1. - smoothstep(.24, .46, bd + (n2 - .5) * .34);
+    st *= smoothstep(.2, .36, vnoise(vec3(ang * 6., floor(rho * fq) * 3.7, 1.)));                                                   // broken into short marks
+    float wh = max(smoothstep(.3, .36, rho) * smoothstep(.1, .15, fy) * (1. - wBrow * .6), smoothstep(.36, .44, rho) * smoothstep(.15, .21, az) * (1. - smoothstep(.6, .68, fx))) * (1. - wPad) * (1. - .75 * smoothstep(.0, -.05, below));
+    fc = mix(fc, uC2.rgb, st * wh * uFaceE.w);
+    { // the dark line that runs from the inner corner of each eye down beside the nose, and the one that trails back from the outer corner
+      vec3 a0 = e + vec3(.03, -.02, -.035), a1 = vec3(uPadP.x - .06, uPadP.y + .13, uPadP.z * .6), ab = a1 - a0; float h = clamp(dot(pf - a0, ab) / dot(ab, ab), 0., 1.), d1 = length(pf - a0 - ab * h);
+      vec3 c0 = e + vec3(-.035, .0, .035), c1 = e + vec3(-.13, -.03, .1), cd = c1 - c0; float h2 = clamp(dot(pf - c0, cd) / dot(cd, cd), 0., 1.), d2 = length(pf - c0 - cd * h2);
+      fc = mix(fc, uC2.rgb, max((1. - smoothstep(.006, .016, d1)) * (1. - .5 * h), (1. - smoothstep(.007, .018, d2)) * (1. - .4 * h2)) * .9 * uFaceE.w); }
+    if (uMthP.z > 0.) { float de = length(pf - vec3(uFaceE.y, uFaceE.z, uFaceK.x)), er = uMthP.z;   // ears: pale inside, dark at the rim
+      fc = mix(fc, uC1.rgb * .85, (1. - smoothstep(er * .5, er * .75, de)) * .85); fc = mix(fc, uC2.rgb, smoothstep(er * .6, er * .85, de) * (1. - smoothstep(er * 1.2, er * 1.45, de)) * .8); }
+    // a few rows of dark spots on each pad, one where each whisker grows
+    vec2 g = vec2(fx * 28., (fy - uPadP.y) * 30. + .5); float row = floor(g.y); g.x += .5 * mod(row, 2.);
+    float spot = (1. - smoothstep(.1, .17, length(fract(g) - .5))) * wPad * smoothstep(.03, .055, az) * step(abs(row), 1.6) * step(abs(fx - uPadP.x + uPadP.w * .1), uPadP.w * .62) * step(.0, below);
+    fc = mix(fc, uC2.rgb + .015, spot * .9);
+    // the nose: a bare pad on the front of it, widest at the top and narrowing to the cleft of the lip, dark at its rim
+    vec3 dq = (vR - uNoseP.xyz) / uNoseP.w; float qx = dot(dq, uFaceX), qy = dot(dq, uFaceY), qz = abs(dot(dq, uMthZ)), wd = .95 - .5 * clamp(.2 - qy, 0., 1.), dn = max(qz / wd, max((qy - .1) / .42, (-qy - .35) / .5));
+    float np = (1. - smoothstep(.9, 1., dn)) * smoothstep(.05, .2, qx); fc = mix(fc, mix(vec3(.46, .25, .25), vec3(.07, .04, .04), smoothstep(.6, .95, dn)), np); bare = np;
+    float ph = (1. - smoothstep(.006, .014, az)) * smoothstep(.86, .9, fx) * step(qy, -.6) * step(.0, below);   // the cleft under the nose
+    fc = mix(fc, vec3(.04, .03, .03), ph * .85);
+    col = mix(col, fc, smoothstep(.06, .2, fx)); }
+  // ── the mouth: between the two lip planes the skin is bare. Dark lips along the edges, wet pink inside, darker toward the throat.
+  if (uMthG.w > .5 && reg > 1.5 && reg < 2.5) { vec3 dm = vR - uMthJ.xyz; float a = dot(dm, uMthA.xyz), b = dot(dm, uMthB.xyz), fw = max(dot(dm, uMthF.xyz), dot(dm, uMthG.xyz)), wz = abs(dot(dm, uMthZ)), band = uMthJ.w * .017;
+    if (fw > uMthA.w && fw < uMthB.w && wz < uMthF.w && a < band && b > -band) {
+      float inw = smoothstep(0., band * .3, -a) * smoothstep(0., band * .3, b) * (1. - smoothstep(uMthP.x - band * .4, uMthP.x, wz)) * (1. - smoothstep(uMthP.y - band * .4, uMthP.y, fw));
+      float deep = clamp((uMthP.y - fw) / max(uMthP.y - uMthA.w, 1e-5), 0., 1.), edge = 1. - smoothstep(band * .55, band, max(a, -b));
+      vec3 lin = mix(vec3(.6, .27, .28), vec3(.16, .045, .05), deep * deep) * (.85 + .3 * vnoise(vR / uMthJ.w * 40.));
+      col = mix(col, mix(vec3(.03, .022, .022), lin, inw), edge); bare = max(bare, edge); } }
+  if (uShell > 0. && bare > .35) discard;
   // ── grain: evaluated per rigid frame and cross-faded, so it cannot stretch
 #ifdef FUR
   vec2 mc = vec2(.5, 1.);   // a strand is its own grain
@@ -332,6 +415,7 @@ void main() {
   float hgt = mc.x; col *= mc.y;
   float rough = surf == 4 ? .16 : surf == 5 ? .12 : surf == 2 ? .34 : surf == 6 ? .85 : surf == 3 ? .5 : surf == 0 ? .62 : .6;
   rough = mix(rough, rough * .45, uGloss * .6); float spec0 = .04 + .05 * uGloss, wrap = surf == 4 || surf == 6 ? 0. : .28, emis = 0.;
+  rough = mix(rough, .3, bare); spec0 = mix(spec0, .07, bare);
   if (surf == 4 && uSeg > 0. && reg < 3.5) { float g = abs(fract(s * uSeg) - .5) * 2.; float gr = smoothstep(.0, .1, g); col *= .55 + .45 * gr; hgt *= gr; }
 #if !defined(LITE) && !defined(FUR)
   if (surf == 6 && uCracks > 0.) { vec3 id; vec2 f = voro(q * 1.1, id); emis += (1. - smoothstep(0., .028, f.y - f.x)) * uCracks * (.4 + .6 * vnoise(q * 1.7 + uTime * .2)); }
@@ -478,6 +562,7 @@ CH.createRenderer = function (canvas, opt) {
   let pFur = null; const furProg = () => pFur || (pFur = prog(V(VS_BODY), V(FS_BODY).replace('#version 300 es\n', '#version 300 es\n#define FUR\n')));
   const pBody = prog(V(VS_BODY), V(FS_BODY)), pMain = pBody, pDepth = prog(V(VS_BODY), FS_DEPTH), pGround = prog(VS_GROUND, FS_GROUND), pSky = prog(VS_SKY, FS_SKY), pLine = prog(VS_LINE, FS_LINE), pDust = prog(VS_DUST, FS_DUST);
   const pEye = prog(VS_EYE, FS_EYE), ball = gl.createVertexArray(); let ballN = 0;
+  const pTooth = prog(VS_TOOTH, FS_TOOTH), toothVao = gl.createVertexArray(), toothVB = gl.createBuffer(), toothIB = gl.createBuffer(); let tooth = null;
   { const P = [], I = [], A = 16, B = 10; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const th = Math.PI * j / B, ph = 2 * Math.PI * i / A; P.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)); }
     for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; I.push(a, a + 1, b, a + 1, b + 1, b); } ballN = I.length;
     gl.bindVertexArray(ball); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
@@ -554,6 +639,14 @@ CH.createRenderer = function (canvas, opt) {
       if (G && G.cut) { const b = rig.bones[e.bone], hd = [b.tail[0] - b.head[0], b.tail[1] - b.head[1], b.tail[2] - b.head[2]], u = e.up, d = e.dir, rt = [u[1] * d[2] - u[2] * d[1], u[2] * d[0] - u[0] * d[2], u[0] * d[1] - u[1] * d[0]];   // which way along the eye is the nose: the inner corner
         R.skin.eyeT.set([G.round ? -1 : e.tall ?? .5, Math.tan((e.slant ?? 0) * Math.PI / 180), rt[0] * hd[0] + rt[1] * hd[1] + rt[2] * hd[2] > 0 ? -1 : 1, G.P], i * 4); } }); R.skin.nEye = ey.length;
     R.skin.eyes = ey.slice(0, 8); R.skin.eyeRGB = lin(sk.eye || ({ fur: '#3b2616', hide: '#3b2616', chitin: '#15100c' })[sk.surface] || '#c8922e');   /* unspecified: dark in mammals and arthropods, amber otherwise */ R.skin.lidRGB = lin(sk.head || sk.base || '#777777'); R.skin.lidRGB2 = lin(sk.pat || sk.base || '#777777'); R.skin.eyeGlowK = (sk.glow ?? 0) > .2 && sk.eye ? .9 : 0;
+    { const F = rig.faces && rig.faces[0], Z4 = [0, 0, 0, 0];   // the mouth, for the body shader: static, in rest space
+      Object.assign(R.skin, F ? { MthJ: [...F.J, F.L], MthA: [...F.nA, F.xc], MthB: [...F.nB, F.reach], MthF: [...F.fA, F.hw], MthG: [...F.fB, 1], MthP: [F.hwIn, F.fIn, F.paint && F.ear ? F.ear[3] : 0, 0], MthZ: F.Z.slice() } : { MthJ: Z4, MthA: Z4, MthB: Z4, MthF: Z4, MthG: Z4, MthP: Z4, MthZ: [0, 0, 1] });
+      { const P = F && F.paint, Z3 = [0, 0, 0], fc = c => { const d = [c[0] - F.O[0], c[1] - F.O[1], c[2] - F.O[2]]; return [(d[0] * F.X[0] + d[1] * F.X[1] + d[2] * F.X[2]) / F.L, (d[0] * F.Y[0] + d[1] * F.Y[1] + d[2] * F.Y[2]) / F.L, Math.abs(d[0] * F.Z[0] + d[1] * F.Z[1] + d[2] * F.Z[2]) / F.L]; };
+        const e0 = P && rig.eyes.find(e => e.bone === F.hb), ef = e0 ? fc(e0.c) : [.6, .07, .14], pc = P && F.pad ? [...fc(F.pad), F.pad[3] / F.L] : [0, 0, 0, .1]; if (P && F.pad) pc[2] = F.pad[4] / F.L;
+        Object.assign(R.skin, P ? { FaceO: F.O, FaceX: F.X, FaceY: F.Y, FaceK: [F.ear ? F.ear[2] : 0, F.L, ef[0], ef[1]], FaceE: [ef[2], F.ear ? F.ear[0] : 0, F.ear ? F.ear[1] : 0, sk.pattern === 'stripes' ? (sk.contrast ?? 1) : 0],   /* bars and eye lines only on a striped cat */ NoseP: F.nose, PadP: pc } : { FaceO: Z3, FaceX: [1, 0, 0], FaceY: [0, 1, 0], FaceK: Z4, FaceE: Z4, NoseP: [0, 0, 0, 1], PadP: [0, 0, 0, 1] }); }
+      const tm = F ? toothMesh(rig) : null; tooth = null;
+      if (tm && tm.I.length) { gl.bindVertexArray(toothVao); gl.bindBuffer(gl.ARRAY_BUFFER, toothVB); gl.bufferData(gl.ARRAY_BUFFER, tm.V, gl.STATIC_DRAW); for (let k = 0; k < 3; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 3, gl.FLOAT, false, 36, k * 12); }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, toothIB); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tm.I, gl.STATIC_DRAW); gl.bindVertexArray(null); tooth = tm; } }
     R.skin.spot = new Float32Array(32); spn.forEach((e, i) => R.skin.spot.set([...e.c, e.r], i * 4)); R.skin.nSpot = spn.length;
     R.skin.mouP = new Float32Array(16); R.skin.mouN = new Float32Array(16); R.skin.mouA = new Float32Array(16); mo.forEach((e, i) => { R.skin.mouP.set([...e.p, e.from], i * 4); R.skin.mouN.set([...e.n, e.to], i * 4); R.skin.mouA.set([...e.ax, g * .045], i * 4); }); R.skin.nMou = mo.length;
   };
@@ -652,6 +745,14 @@ CH.createRenderer = function (canvas, opt) {
         gl.uniform4f(pEye.u.uC, cx, cy, cz, e.r * K.ball); gl.uniform4f(pEye.u.uL, 0, 0, 0, 0); gl.drawElements(gl.TRIANGLES, ballN, gl.UNSIGNED_SHORT, 0);
         if (K.lid) { gl.uniform4f(pEye.u.uC, cx, cy, cz, e.r * K.lid); gl.uniform4f(pEye.u.uL, sk.lidRGB[0], sk.lidRGB[1], sk.lidRGB[2], K.mode === 4 ? 2 : 1); gl.drawElements(gl.TRIANGLES, ballN, gl.UNSIGNED_SHORT, 0); } });
       gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);   // later passes expect the body's own buffers
+    }
+    if (dbg < 2 && tooth && cur.rig.D && cur.rig.faces) { const rig = cur.rig;   // teeth and tongue, each riding on the skull or the jaw
+      gl.useProgram(pTooth.p); gl.uniformMatrix4fv(pTooth.u.uVP, false, VP); set(pTooth, light); gl.bindVertexArray(toothVao); gl.disable(gl.CULL_FACE);
+      rig.faces.forEach((F, i) => { const Dh = rig.D[F.hb], Dj = rig.D[F.jb]; if (!Dh || !Dj || !tooth.ranges[i]) return; const rel = m3mul(m3t(Dh), Dj), cb = m3v(rel, F.nB), g = Math.acos(clamp(cb[0] * F.nA[0] + cb[1] * F.nA[1] + cb[2] * F.nA[2], -1, 1));   // how far the mouth is open now
+        gl.uniformMatrix3fv(pTooth.u.uTD, false, new Float32Array([...Dh, ...Dj])); gl.uniform3fv(pTooth.u.uTH, new Float32Array([...rig.Hd[F.hb], ...rig.Hd[F.jb]])); gl.uniform3fv(pTooth.u.uTh, new Float32Array([...rig.bones[F.hb].head, ...rig.bones[F.jb].head]));
+        gl.uniform3fv(pTooth.u.uJ, F.J); gl.uniform3fv(pTooth.u.uCa, cb); gl.uniform3fv(pTooth.u.uCb, m3v(m3t(rel), F.nA)); gl.uniform4f(pTooth.u.uPl, clamp(.25 + g * 1.6, .25, 1), g, F.L * .012, 0);
+        gl.drawElements(gl.TRIANGLES, tooth.ranges[i][1], gl.UNSIGNED_SHORT, tooth.ranges[i][0] * 2); });
+      gl.bindVertexArray(cur.vao); gl.enable(gl.CULL_FACE); gl.useProgram(pBody.p);
     }
     if (dbg === 0 && sk.furLen > 0 && R.shells > 0) { const F = furProg(); bindBody(0, common, light, { Phase: st.phase, Time: st.time, Alpha: 1, Bake: 0 }, water, F); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);   /* outward faces only: the far side is hidden behind the body anyway */ for (let i = 1; i <= R.shells; i++) drawBody(F, VP, i / R.shells); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.useProgram(pBody.p); }
     gl.disable(gl.BLEND);

@@ -82,6 +82,34 @@ Other notes:
 - The exported GLB still carries painted eyes in its vertex colours; sockets and rims are in its geometry, the living eye is not.
 - A flesh primitive with a sharp blend (k below about 0.5) makes the surface projection overshoot. Eye mounds therefore use a soft one; the knobs under bead and facet eyes still use 0.32 and are hidden by the eye that sits on them.
 
+## The head stage: a face built on a skull
+
+The cats (tiger, lion, leopard, jaguar, cheetah, panther, cat) no longer have a capsule for a head. `head.skull` describes a skull, with every length a fraction of head length, and the builder turns it into flesh:
+
+- **Upper skull, on the head bone:** braincase, cheekbones (the widest part of the face), brows, the forehead running into the bridge of the nose, upper jaw, whisker pads, a bare nose, the roof of the mouth, and a roll of lip along each side.
+- **Lower jaw, on a bone of its own:** hinged where a real jaw is, below and in front of the ear. Jaw body, chin, the rising branches, lips. A chewing muscle is strung from cheekbone to jaw and stretches as the mouth opens (a capsule whose two ends ride on different bones).
+- **Modelled with the mouth open.** The rest pose has the jaw 26 degrees down, so the mesh has a real inside to the mouth. Shutting it is a turn the other way until the two lip planes meet; the two jaws then overlap and hide each other. Inside the mouth every vertex listens only to its own jaw's flesh, or the roof would be dragged across the gap when the jaw moves.
+- **Lips and lining** are painted from the two lip planes: a dark band along each edge, wet pink between them, darker toward the throat. No fur grows there.
+- **Teeth and tongue** are separate rigid pieces carried by the skull or the jaw: 3 incisors, a canine and 3 cheek teeth a side, above and below, as in a cat. Anything that has passed the opposite lip is clipped, so nothing shows through a closed mouth.
+- **Paint** follows the skull: white whisker pads, chin, cheeks and brow patches; dark arcs centred on the nose, which cross the forehead as fine bars and run down the cheeks as broader lines (striped cats only; spotted and plain cats keep their coat); rows of whisker spots; a trapezoid nose pad with a dark rim; pale ears with a dark edge.
+- **Motion.** `M.mouth(t)` gives the opening from 0 to 1: shut most of the time, a yawn every eleven seconds or so, a pant when running hard. The Motion tab has a Roar button and a slider that holds the mouth open.
+
+Where the tiger's numbers come from:
+
+- Skull: adult males have a condylobasal length of 288 mm or more, 218 mm or more across the cheekbones, 71 mm between the eye sockets, nasal bones of 105 mm and an upper canine of 56 mm (table 2 in PMC4640610). A tiger-like skull described in PMC3189913 has a lower jaw 0.64 of the skull's length and a lower canine 0.72 of the upper.
+- Face, measured on front-on photographs of tigers in the AFHQ sample set (public on GitHub in clovaai/stargan-v2): eye centres 0.40 of the face width apart, each eye 0.12 of it wide, nose pad 0.24, the white muzzle 0.49.
+- Gape: 62 degrees at full stretch is from memory of the felid gape literature, not from a source read for this work.
+
+Limits:
+
+- Only the cats have this. Every other animal still has the old capsule head with a painted mouth line. The designer grammar cannot describe a skull yet.
+- No whiskers. No snarl, lip curl or nose wrinkle: the mouth only opens and shuts.
+- The mesh is about 1.7 cm per cell on a tiger, so lips and nose are soft shapes; the crisp parts are painted.
+- The roof of the mouth bulges down where a real palate arches up, which shows only from below.
+- With several heads, only the first gets lips and face paint; all get teeth.
+- The exported GLB carries the jaw bone and its animation, and the face paint in its vertex colours, but not the teeth or tongue.
+- All checked on stills from a software renderer. Not seen on a real phone or in motion.
+
 ## Motion lab
 
 `node test/motion.js` samples one stride and measures what the body does: how far withers, croup and head travel, when in a leg's stance they peak, hoof clearance, back flexion and bending, stride time and duty factor. For the horse it sets these beside measurements of real horses and reports which fall outside tolerance:
@@ -110,6 +138,6 @@ Limits: the open motion-capture recordings (PFERD and others) could not be downl
 ## Known limits
 
 - Developed against a software renderer. Frame rate and stability on real phone GPUs are not verified.
-- Faces are crude and humanoid torsos are mannequin-level.
+- Faces other than the cats' are crude, and humanoid torsos are mannequin-level.
 - Folded wings are thin bundles; membrane wings can show stray vertices mid-flap.
 - Skin strain at bending joints is real and visible in the Strain view. Only the grain is stretch-free.

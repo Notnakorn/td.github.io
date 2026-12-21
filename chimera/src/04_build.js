@@ -1,4 +1,12 @@
 // ───────────────────────── skin: vertices learn their bones, their flesh and their body coordinates ─────────────────────────
+// Which side of a mouth a point is on: +1 on the skull's side (roof, upper lip), -1 on the jaw's (floor, lower lip), 0 outside it.
+// The mouth is the wedge between the two lip planes, forward of its corner, plus a thin band outside each plane for the lips.
+CH.mouthSide = function (F, x, y, z) {
+  const dx = x - F.J[0], dy = y - F.J[1], dz = z - F.J[2], a = dx * F.nA[0] + dy * F.nA[1] + dz * F.nA[2], b = dx * F.nB[0] + dy * F.nB[1] + dz * F.nB[2];
+  const fa = dx * F.fA[0] + dy * F.fA[1] + dz * F.fA[2], fb = dx * F.fB[0] + dy * F.fB[1] + dz * F.fB[2], w = Math.abs(dx * F.Z[0] + dy * F.Z[1] + dz * F.Z[2]), m = F.L * .03;
+  if (Math.max(fa, fb) < F.xc || Math.max(fa, fb) > F.reach || w > F.hw || a > m || b < -m) return 0;
+  return a + b > 0 ? 1 : -1;
+};
 CH.skin = function (rig, m) {
   const P = rig.P, K0 = rig.K0, nP = rig.nP, meta = rig.meta, h = rig.h, V = m.pos.length / 3, lo = m.lo, hi = m.hi;
   const cs = h * 6, gx = Math.ceil((hi[0] - lo[0]) / cs) + 1, gy = Math.ceil((hi[1] - lo[1]) / cs) + 1, gz = Math.ceil((hi[2] - lo[2]) / cs) + 1, cells = new Array(gx * gy * gz);
@@ -15,7 +23,11 @@ CH.skin = function (rig, m) {
     let x = m.pos[v * 3], y = m.pos[v * 3 + 1], z = m.pos[v * 3 + 2];
     const cell = cells[Math.min(gx - 1, Math.floor((x - lo[0]) / cs)) + gx * (Math.min(gy - 1, Math.floor((y - lo[1]) / cs)) + gy * Math.min(gz - 1, Math.floor((z - lo[2]) / cs)))] || [];
     const nc = Math.min(256, cell.length);
-    for (let i = 0; i < nc; i++) { primEval(P, cell[i] * PS, x, y, z, K0); cx[i] = oD / oK; }
+    // Inside a mouth, the roof belongs to the skull and the floor to the jaw. If either surface also listened to the other's flesh it
+    // would be dragged across the gap, or thrown out through the face when the mouth shuts and the two overlap.
+    let ban = -1; for (const F of rig.faces || []) { const s = CH.mouthSide(F, x, y, z); if (s) ban = s > 0 ? F.jb : -2 - F.jb; }
+    const banned = pi => { if (ban === -1) return false; const b = meta[pi].b, jb = ban >= 0 ? ban : -2 - ban, isJaw = b[0] === jb && b[1] === jb, mixed = (b[0] === jb) !== (b[1] === jb); return mixed || (ban >= 0 ? isJaw : !isJaw); };
+    for (let i = 0; i < nc; i++) { primEval(P, cell[i] * PS, x, y, z, K0); cx[i] = oD / oK + (banned(cell[i]) ? 1e6 : 0); }
     // the 8 most influential primitives, kept in part order so the GPU can fold them the same way
     const sel = []; let xmin = 1e9; for (let i = 0; i < nc; i++) if (cx[i] < xmin) xmin = cx[i];
     for (let s = 0; s < 8; s++) { let bi = -1, bx = xmin + 10; for (let i = 0; i < nc; i++) if (cx[i] < bx && !sel.includes(i)) { bx = cx[i]; bi = i; } if (bi < 0) break; sel.push(bi); }
@@ -27,7 +39,7 @@ CH.skin = function (rig, m) {
     for (let i = 0; i < 8; i++) (i < 4 ? prA : prB)[v * 4 + (i & 3)] = i < n ? sid[i] : 65535;
     // re-evaluate every candidate at the final position
     let dOwn = 1e9, rOwn = 1, own = 0, xm2 = 1e9;
-    for (let i = 0; i < nc; i++) { const o = cell[i] * PS; primEval(P, o, x, y, z, K0); cd[i] = oD; ck[i] = oK / (K0 * P[o + 14]); cx[i] = oD / oK; chh[i] = oH; cu[i] = oBu; cv[i] = oBv; if (oD < dOwn) { dOwn = oD; rOwn = ck[i]; } if (cx[i] < xm2) { xm2 = cx[i]; own = i; } }
+    for (let i = 0; i < nc; i++) { const o = cell[i] * PS; primEval(P, o, x, y, z, K0); const bn = banned(cell[i]) ? 1e6 : 0; cd[i] = oD + bn; ck[i] = oK / (K0 * P[o + 14]); cx[i] = oD / oK + bn; chh[i] = oH; cu[i] = oBu; cv[i] = oBv; if (oD < dOwn) { dOwn = oD; rOwn = ck[i]; } if (cx[i] < xm2) { xm2 = cx[i]; own = i; } }
     let es = 0, s = 0, t = 0, fx = 0, fy = 0, fz = 0, fur = 0, ker = 0, mem = 0, fea = 0, eye = 0;
     for (let i = 0; i < nc; i++) {
       const pi = cell[i], mt = meta[pi], o = pi * PS, e = Math.exp(-Math.min(30, cx[i] - xm2));
@@ -35,6 +47,7 @@ CH.skin = function (rig, m) {
       const w = Math.exp(-Math.max(0, cd[i] - dOwn) / (TAUW * Math.min(ck[i], rOwn)));
       if (w > .004) {
         if (P[o + 15] > .5) { const ws = [1 - cu[i] - cv[i], cu[i], cv[i]]; for (let q = 0; q < 3; q++) { const b = mt.b[q], ww = w * ws[q]; if (bw[b] === 0) touched.push(b); if (ww > bw[b]) bw[b] = ww; } }
+        else if (mt.b[1] !== mt.b[0]) { const ws = [1 - chh[i], chh[i]]; for (let q = 0; q < 2; q++) { const b = mt.b[q], ww = w * ws[q]; if (bw[b] === 0) touched.push(b); if (ww > bw[b]) bw[b] = ww; } }   // a muscle strung between two bones
         else { const b = mt.b[0]; if (bw[b] === 0) touched.push(b); if (w > bw[b]) bw[b] = w; }
       }
     }
